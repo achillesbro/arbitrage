@@ -59,7 +59,7 @@ async function main() {
   const decIn = Number(process.env.DEC_IN ?? 6);
   const amountIn = parseUnits(process.env.AMOUNT_IN ?? '5', decIn);
 
-  const traits = await classifyPool(pool, { rpc, preferCache: true });
+  const traits = await classifyPool(pool, { rpc, preferCache: process.env.FORCE_RECLASSIFY !== 'true' });
   console.log('traits:', traits);
 
   // Validate token addresses match pool's token set

@@ -32,26 +32,22 @@ export async function tryV3(client: PublicClient, pool: Address) {
 
 export async function tryAlgebra(client: PublicClient, pool: Address) {
   try {
+    // Require globalState to succeed - this is unique to Algebra pools
+    // V2 pools have token0/token1 but NOT globalState
     const [token0, token1, gs, liq] = await Promise.all([
       client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token0' }),
       client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token1' }),
       client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'globalState' }),
-      client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'liquidity' }),
+      client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'liquidity' }).catch(() => 0n),
     ]);
-    return { ok: true, token0: token0 as Address, token1: token1 as Address, liquidityOK: (liq as bigint) > 0n };
-  } catch (e) {
-    // Algebra pools might not have all functions, try a simpler probe
-    try {
-      const [token0, token1] = await Promise.all([
-        client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token0' }),
-        client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token1' }),
-      ]);
-      // If we can read token0/token1, it's likely an Algebra pool
-      const liq = await client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'liquidity' }).catch(() => 0n);
-      return { ok: true, token0: token0 as Address, token1: token1 as Address, liquidityOK: (liq as bigint) > 0n };
-    } catch {
+    // globalState must succeed for Algebra classification
+    if (!gs) {
       return { ok: false };
     }
+    return { ok: true, token0: token0 as Address, token1: token1 as Address, liquidityOK: (liq as bigint) > 0n };
+  } catch {
+    // If globalState fails, it's not an Algebra pool
+    return { ok: false };
   }
 }
 
