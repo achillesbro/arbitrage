@@ -1,0 +1,26 @@
+import type { PublicClient, WalletClient } from 'viem';
+import type { RouterProfile, DexAdapter } from './types.js';
+import { makeUniV3Adapter } from './adapters/univ3.js';
+import { makeUniV2Adapter } from './adapters/univ2.js';
+import { makeSolidlyAdapter } from './adapters/solidly.js';
+import { makeAlgebraAdapter } from './adapters/algebra.js';
+
+interface Clients {
+  publicClient: PublicClient;
+  walletClient?: WalletClient;
+}
+
+export function adapterFromProfile(profile: RouterProfile, clients: Clients): DexAdapter {
+  switch (profile.family) {
+    case 'univ3':
+      return makeUniV3Adapter(clients, profile);
+    case 'univ2':
+      return makeUniV2Adapter(clients, profile);
+    case 'univ2_solidly':
+      return makeSolidlyAdapter(clients, profile);
+    case 'algebra':
+      return makeAlgebraAdapter(clients, profile);
+    default:
+      throw new Error(`Unknown family: ${profile.family}`);
+  }
+}
