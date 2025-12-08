@@ -1,0 +1,13 @@
+{
+  "name": "arbitrage",
+  "private": true,
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm -r dev",
+    "canary": "pnpm --filter @amm-arb-bot/cli run canary"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3"
+  }
+}
+
