@@ -1,6 +1,7 @@
 import type { PublicClient, WalletClient } from 'viem';
 import type { RouterProfile, DexAdapter } from './types.js';
 import { makeUniV3Adapter } from './adapters/univ3.js';
+import { makeUniV3TickSpacingAdapter } from './adapters/univ3Tick.js';
 import { makeUniV2Adapter } from './adapters/univ2.js';
 import { makeSolidlyAdapter } from './adapters/solidly.js';
 import { makeAlgebraAdapter } from './adapters/algebra.js';
@@ -12,8 +13,22 @@ interface Clients {
 
 export function adapterFromProfile(profile: RouterProfile, clients: Clients): DexAdapter {
   switch (profile.family) {
-    case 'univ3':
+    case 'univ3': {
+      const variant = profile.meta?.variant as 'feeTiered' | 'tickSpacing' | undefined;
+      if (variant === 'feeTiered') {
+        return makeUniV3Adapter(clients, profile);
+      }
+      if (variant === 'tickSpacing') {
+        return makeUniV3TickSpacingAdapter(clients, {
+          router: profile.router,
+          quoter: profile.quoterV2,
+          factory: profile.factory,
+          execEnabled: !!profile.meta?.execEnabled
+        });
+      }
+      // Default to standard UniV3 adapter if no variant specified
       return makeUniV3Adapter(clients, profile);
+    }
     case 'univ2':
       return makeUniV2Adapter(clients, profile);
     case 'univ2_solidly':

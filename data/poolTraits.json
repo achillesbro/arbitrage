@@ -1,0 +1,13 @@
+{
+  "0x3603ffebb994cc110b4186040cac3005b2cf4465": {
+    "pool": "0x3603ffebb994cc110b4186040cac3005b2cf4465",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb",
+    "fee": 2500,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765218357206
+  }
+}

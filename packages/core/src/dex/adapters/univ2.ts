@@ -1,6 +1,14 @@
 import { encodeFunctionData, type PublicClient, type Address } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap } from '../types.js';
 import IUniswapV2Router02 from '../../abi/IUniswapV2Router02.json';
+import IUniswapV2Pair from '../../abi/IUniswapV2Pair.json';
+import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO } from '../policy.js';
+
+function requireMinOut(x: bigint) {
+  if (MINOUT_REQUIRE_NONZERO && x === 0n) {
+    throw new Error('minOut must be > 0');
+  }
+}
 
 interface Clients {
   publicClient: PublicClient;
@@ -41,6 +49,38 @@ export function makeUniV2Adapter(clients: Clients, profile: RouterProfile): DexA
       return { amountOut: amounts[amounts.length - 1] };
     },
     async encodeSwap(p: EncodeParamsSingle): Promise<EncodedSwap> {
+      // Compute minOut from reserves if amountOutMinimum is 0
+      let amountOutMinimum = p.amountOutMinimum;
+      if (amountOutMinimum === 0n && p.poolAddress) {
+        try {
+          const reserves = await publicClient.readContract({
+            address: p.poolAddress,
+            abi: IUniswapV2Pair,
+            functionName: 'getReserves',
+            args: []
+          }) as [bigint, bigint, number];
+
+          const [reserve0, reserve1] = reserves;
+          const token0 = await publicClient.readContract({
+            address: p.poolAddress,
+            abi: IUniswapV2Pair,
+            functionName: 'token0',
+            args: []
+          }) as Address;
+
+          const zeroForOne = p.tokenIn.toLowerCase() === token0.toLowerCase();
+          const amountOutSpot = zeroForOne
+            ? (p.amountIn * reserve1) / reserve0
+            : (p.amountIn * reserve0) / reserve1;
+
+          amountOutMinimum = (amountOutSpot * BigInt(10_000 - SPOT_MINOUT_HAIRCUT_BPS)) / 10_000n;
+        } catch {
+          // If pool read fails, keep 0n and let requireMinOut throw
+        }
+      }
+
+      requireMinOut(amountOutMinimum);
+
       // If multicall is enabled, use a different function signature (no deadline in swap)
       if (useMulticall) {
         // For multicall, the swap function signature is: swapExactTokensForTokens(uint256,uint256,address[],address)
@@ -65,7 +105,7 @@ export function makeUniV2Adapter(clients: Clients, profile: RouterProfile): DexA
           functionName: 'swapExactTokensForTokens',
           args: [
             p.amountIn,
-            p.amountOutMinimum,
+            amountOutMinimum,
             [p.tokenIn, p.tokenOut],
             p.recipient
           ]

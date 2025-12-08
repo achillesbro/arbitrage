@@ -59,8 +59,38 @@ async function main() {
   const decIn = Number(process.env.DEC_IN ?? 6);
   const amountIn = parseUnits(process.env.AMOUNT_IN ?? '5', decIn);
 
-  const traits = await classifyPool(pool, { rpc, preferCache: process.env.FORCE_RECLASSIFY !== 'true' });
-  console.log('traits:', traits);
+  let traits;
+  try {
+    traits = await classifyPool(pool, { rpc, preferCache: process.env.FORCE_RECLASSIFY !== 'true' });
+    console.log('traits:', traits);
+  } catch (classifyError) {
+    console.error('Classification failed:', classifyError instanceof Error ? classifyError.message : String(classifyError));
+    if (process.env.SKIP_CLASSIFICATION === 'true') {
+      console.log('SKIP_CLASSIFICATION=true: Creating minimal traits from profile...');
+      // Create minimal traits based on profile family
+      const profile = getProfileByKey(profileKey);
+      const minimalTraits: any = {
+        pool,
+        family: profile.family as any,
+        token0: tokenIn, // Will be validated later
+        token1: tokenOut,
+        liquidityOK: true, // Assume OK
+        src: 'manual' as any,
+        ts: Date.now()
+      };
+      if (profile.family === 'univ3' && profile.meta?.variant === 'feeTiered') {
+        minimalTraits.fee = 2500; // Default fee, should be provided via env
+      }
+      if (profile.family === 'univ3' && profile.meta?.variant === 'tickSpacing') {
+        minimalTraits.variant = 'tickSpacing';
+        minimalTraits.tickSpacing = Number(process.env.TICK_SPACING || '60'); // Default tick spacing
+      }
+      traits = minimalTraits;
+      console.log('Using minimal traits:', traits);
+    } else {
+      throw classifyError;
+    }
+  }
 
   // Validate token addresses match pool's token set
   const poolTokens = [traits.token0.toLowerCase(), traits.token1.toLowerCase()];
@@ -90,7 +120,9 @@ async function main() {
   const adapter = adapterFromProfile(profile, { publicClient, walletClient });
 
   // Map traits → adapter params
-  const fee = traits.family === 'univ3' ? traits.fee : undefined;
+  const traitsWithVariant = traits as typeof traits & { variant?: string; tickSpacing?: number };
+  const fee = traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered' ? traits.fee : undefined;
+  const tickSpacing = traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing' ? traitsWithVariant.tickSpacing : undefined;
   const stable = traits.family === 'univ2_solidly' ? traits.stable : undefined;
   
   // For Algebra, pass the pool address for deployer validation
@@ -100,43 +132,83 @@ async function main() {
   }
 
   let quote, minOut, deadline;
+  deadline = BigInt(Math.floor(Date.now() / 1000) + 120);
   try {
-    // Pass pool address for Algebra to enable spot quote
-    const quoteParams: any = { tokenIn, tokenOut, amountIn, fee, stable };
-    if (traits.family === 'algebra') {
+    // Pass pool address for Algebra, tick-spacing pools, and V3 for spot fallback
+    const quoteParams: any = { tokenIn, tokenOut, amountIn, fee, tickSpacing, stable };
+    const needsPoolAddress = traits.family === 'algebra' || 
+      (traits.family === 'univ3' && 'variant' in traits && (traits as { variant?: string }).variant === 'tickSpacing') ||
+      (traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered'); // V3 needs pool for spot fallback
+    if (needsPoolAddress) {
       quoteParams.poolAddress = pool;
     }
     quote = await adapter.quote(quoteParams);
-    minOut = applySlippage(quote.amountOut);
-    deadline = BigInt(Math.floor(Date.now() / 1000) + 120);
+    // Use spot-derived minOut if available, otherwise apply slippage
+    if (quote.aux?.minOutSpot) {
+      const minOutSpotValue = quote.aux.minOutSpot;
+      minOut = typeof minOutSpotValue === 'bigint' ? minOutSpotValue : BigInt(String(minOutSpotValue));
+      console.log('[MINOUT] spot-derived:', minOut.toString());
+    } else {
+      minOut = applySlippage(quote.amountOut);
+    }
   } catch (quoteError) {
     console.error('Quote failed:', quoteError instanceof Error ? quoteError.message : String(quoteError));
-    console.log('(Classification successful, but quote failed - this may be a quoter interface issue)');
-    return;
+    console.log('(Classification successful, but quote failed - cannot proceed without minOut)');
+    minOut = 0n;
+    quote = null;
   }
 
   // Display quote with family-specific messaging
   const profileFamily = profile.family;
-  if (profileFamily === 'algebra') {
-    console.log('Algebra quote (spot-only):', quote.amountOut.toString());
-    console.log('minOut:', minOut.toString());
-    console.log('(Algebra execution disabled - quote-only mode)');
+  if (quote) {
+    const method = quote.aux?.method || 'unknown';
+    if (profileFamily === 'algebra') {
+      console.log('Algebra quote (spot-only):', quote.amountOut.toString());
+      console.log('minOut:', minOut.toString());
+      console.log('(Algebra execution disabled - quote-only mode)');
+    } else {
+      console.log('quote:', quote.amountOut.toString(), `[method: ${method}]`);
+      console.log('minOut:', minOut.toString());
+      if (traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing') {
+        console.log('tickSpacing:', traitsWithVariant.tickSpacing || 'unknown');
+      }
+    }
   } else {
-    console.log('quote:', quote.amountOut.toString());
+    console.log('quote: FAILED');
+    if (minOut === 0n) {
+      console.log('ERROR: minOut is 0, refusing execution');
+      return;
+    }
     console.log('minOut:', minOut.toString());
   }
 
   // Only encode swap if we have an account (PK provided) AND profile family allows execution
   // Use profile.family instead of traits.family to respect DEX_KEY choice
-  if (account && walletClient && profileFamily !== 'algebra') {
+  const execDisabled = profileFamily === 'algebra' || profile.meta?.execEnabled === false;
+  if (account && walletClient && !execDisabled) {
     try {
-      const enc = await adapter.encodeSwap({
+      // Refuse execution if minOut is 0
+      if (minOut === 0n) {
+        console.log('ERROR: minOut is 0, refusing execution');
+        return;
+      }
+
+      const encodeParams: any = {
         tokenIn, tokenOut, amountIn,
         amountOutMinimum: minOut,
         recipient: account.address,
         deadline,
-        fee, stable
-      });
+        fee, tickSpacing, stable
+      };
+      // Pass poolAddress for tick-spacing pools (always needed for tick spacing discovery)
+      if (traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing') {
+        encodeParams.poolAddress = pool;
+      }
+      // Pass quote aux data for minOut fallback
+      if (quote) {
+        encodeParams.quote = quote;
+      }
+      const enc = await adapter.encodeSwap(encodeParams);
 
       console.log('to:', enc.to);
       console.log('calldata.len:', (enc.data.length - 2) / 2);
@@ -250,8 +322,14 @@ async function main() {
       console.error('Encode failed:', encodeError instanceof Error ? encodeError.message : String(encodeError));
     }
   } else if (!account || !walletClient) {
-    if (profileFamily !== 'algebra') {
+    if (!execDisabled) {
       console.log('(PK not provided - skipping encode/execute)');
+    }
+  } else if (execDisabled) {
+    if (profileFamily === 'algebra') {
+      console.log('(Algebra execution disabled - quote-only mode)');
+    } else if (profile.meta?.execEnabled === false) {
+      console.log('(Execution disabled for this DEX variant - quote-only mode)');
     }
   }
 }

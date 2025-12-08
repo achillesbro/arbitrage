@@ -36,10 +36,11 @@ export interface QuoteParamsSingle {
   tokenIn: Address;
   tokenOut: Address;
   amountIn: bigint;
-  fee?: number;              // For V3 only, provided by classifier later
+  fee?: number;              // For V3 fee-tiered only, provided by classifier later
+  tickSpacing?: number;     // For V3 tick-spacing only, provided by classifier later
   stable?: boolean;          // For Solidly only, provided by classifier later
   sqrtPriceLimitX96?: bigint; // Optional for V3/Algebra
-  poolAddress?: Address;     // Optional: pool address for Algebra deployer validation
+  poolAddress?: Address;     // Optional: pool address for Algebra/V4 deployer validation
 }
 
 export interface QuoteResult {

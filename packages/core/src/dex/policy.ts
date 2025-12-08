@@ -1,5 +1,22 @@
 // Algebra execution disabled for now (quote-only)
-export const EXECUTION_ALLOWED_FAMILIES = new Set(['univ2', 'univ3']);
+export const EXECUTION_ALLOWED_FAMILIES = new Set(['univ2', 'univ3', 'univ2_solidly']);
+
+// minOut policy
+export const MINOUT_REQUIRE_NONZERO = true;
+export const SPOT_MINOUT_HAIRCUT_BPS = 150; // 1.50% haircut on spot-derived minOut
+
+// CL-V4 tickSpacing discovery
+export const V4_TICK_SPACING_WHITELIST: number[] = [50, 60, 25, 10, 1, 100, 200];
+export const TICK_SPACING_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
+
+// Multicall usage + rate-limiting
+export const ENABLE_MULTICALL = true;
+export const MAX_INFLIGHT_READS = 4;
+export const MIN_BATCH_DELAY_MS = 150;
+
+// Spot quote fallback
+export const ENABLE_V3_SPOT_FALLBACK = true;
+export const ENABLE_V4_SPOT_FALLBACK = true;
 
 // Haircut in ppm (deducted from spot to be conservative)
 export const ALGEBRA_FEE_HAIRCUT_PPM = 8000; // 0.8%
@@ -12,9 +29,6 @@ export const ALGEBRA_MAX_INFLIGHT = 4;
 
 // Rate limit: minimal delay between batches (ms)
 export const ALGEBRA_MIN_DELAY_MS = 150;
-
-// Use viem multicall for reads
-export const ENABLE_MULTICALL = true;
 
 // Legacy slippage constants (for other DEX families)
 export const RISK = {

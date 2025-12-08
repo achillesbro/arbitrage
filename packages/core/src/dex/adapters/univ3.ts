@@ -3,6 +3,15 @@ import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeP
 import IUniswapV3QuoterV2 from '../../abi/IUniswapV3QuoterV2.json';
 import IUniswapV3Quoter from '../../abi/IUniswapV3Quoter.json';
 import IUniswapV3SwapRouter from '../../abi/IUniswapV3SwapRouter.json';
+import IUniswapV3Pool from '../../abi/IUniswapV3Pool.json';
+import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO, ENABLE_V3_SPOT_FALLBACK } from '../policy.js';
+import { mc } from '../io.js';
+
+function requireMinOut(x: bigint) {
+  if (MINOUT_REQUIRE_NONZERO && x === 0n) {
+    throw new Error('minOut must be > 0');
+  }
+}
 
 interface Clients {
   publicClient: PublicClient;
@@ -41,7 +50,8 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
               aux: {
                 sqrtPriceX96After: result[1],
                 initializedTicksCrossed: result[2],
-                gasEstimate: result[3]
+                gasEstimate: result[3],
+                method: 'quoterV2'
               }
             };
           }
@@ -60,10 +70,82 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
               ]
             }) as bigint;
 
-            return { amountOut };
+            return { 
+              amountOut,
+              aux: { method: 'quoterV1' }
+            };
           }
         } catch {
           // Continue to next quoter variant
+        }
+      }
+
+      // Try router simulate as fallback
+      if (router && v3RouterVariant === 'swaprouter_tuple') {
+        try {
+          const data = encodeFunctionData({
+            abi: IUniswapV3SwapRouter,
+            functionName: 'exactInputSingle',
+            args: [{
+              tokenIn: p.tokenIn,
+              tokenOut: p.tokenOut,
+              fee: p.fee,
+              recipient: '0x0000000000000000000000000000000000000000',
+              deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
+              amountIn: p.amountIn,
+              amountOutMinimum: 0n,
+              sqrtPriceLimitX96: p.sqrtPriceLimitX96 ?? 0n,
+            }]
+          });
+
+          const result = await publicClient.call({
+            to: router,
+            data
+          });
+
+          if (result.data && result.data !== '0x') {
+            // Decode amountOut from return data (first uint256)
+            const amountOutHex = result.data.slice(2, 66);
+            const amountOut = BigInt('0x' + amountOutHex);
+            return {
+              amountOut,
+              aux: { method: 'routerSim' }
+            };
+          }
+        } catch {
+          // Continue to spot fallback
+        }
+      }
+
+      // Spot fallback - use sequential reads to avoid multicall issues
+      if (ENABLE_V3_SPOT_FALLBACK && p.poolAddress) {
+        try {
+          const [slot0, token0, token1] = await Promise.all([
+            publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'slot0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token1', args: [] })
+          ]);
+
+          const sqrt = (slot0 as any)[0] as bigint;
+          const zeroForOne = p.tokenIn.toLowerCase() === ((token0 as string).toLowerCase());
+
+          const Q96 = 2n ** 96n;
+          const priceX128 = sqrt * sqrt;
+          const amountOutSpot = zeroForOne 
+            ? (p.amountIn * priceX128) / (Q96 * Q96) 
+            : (p.amountIn * (Q96 * Q96)) / priceX128;
+
+          const minOutSpot = (amountOutSpot * BigInt(10_000 - SPOT_MINOUT_HAIRCUT_BPS)) / 10_000n;
+
+          return {
+            amountOut: amountOutSpot,
+            aux: {
+              method: 'spot_v3',
+              minOutSpot
+            }
+          };
+        } catch (spotError) {
+          // If spot fallback also fails, throw original error
         }
       }
 
@@ -73,6 +155,15 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
       if (!p.fee) {
         throw new Error('Fee is required for Uni-V3 swaps');
       }
+
+      // Use spot-derived minOut if amountOutMinimum is 0 and we have it from quote
+      let amountOutMinimum = p.amountOutMinimum;
+      if (amountOutMinimum === 0n && ENABLE_V3_SPOT_FALLBACK && (p as any).quote?.aux?.minOutSpot) {
+        const minOutSpotValue = (p as any).quote.aux.minOutSpot;
+        amountOutMinimum = typeof minOutSpotValue === 'bigint' ? minOutSpotValue : BigInt(String(minOutSpotValue));
+      }
+
+      requireMinOut(amountOutMinimum);
 
       if (v3RouterVariant === 'router01_flat') {
         const encodedParams = encodeAbiParameters(
@@ -93,7 +184,7 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
             p.recipient,
             p.deadline,
             p.amountIn,
-            p.amountOutMinimum,
+            amountOutMinimum,
             p.sqrtPriceLimitX96 ?? 0n,
           ]
         );

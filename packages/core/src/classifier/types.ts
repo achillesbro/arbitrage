@@ -7,8 +7,10 @@ export interface PoolTraits {
   family: Family;
   token0: Address;
   token1: Address;
-  fee?: number;         // v3 only
+  fee?: number;         // v3 fee-tiered only
+  tickSpacing?: number; // v3 tick-spacing only (int24)
   stable?: boolean;     // solidly only
+  variant?: 'feeTiered' | 'tickSpacing'; // univ3 variant
   liquidityOK: boolean; // > 0
   src: 'dexscreener' | 'onchain' | 'merged';
   ts: number;
