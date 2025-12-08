@@ -1,0 +1,96 @@
+import type { Address } from '../dex/types.js';
+import type { PoolTraits } from './types.js';
+import { loadTraits, saveTraits } from './cache.js';
+import { makeProbeClient, tryV3, tryAlgebra, trySolidly, tryV2 } from './probes.js';
+
+export interface ClassifyOpts {
+  rpc: string;
+  preferCache?: boolean;
+}
+
+export async function classifyPool(pool: Address, opts: ClassifyOpts): Promise<PoolTraits> {
+  const cached = opts.preferCache !== false ? loadTraits(pool) : undefined;
+  if (cached) return cached;
+
+  const client = makeProbeClient(opts.rpc);
+
+  // Try V3 first
+  const v3 = await tryV3(client, pool);
+  if (v3.ok) {
+    const traits: PoolTraits = {
+      pool,
+      family: 'univ3',
+      token0: v3.token0!,
+      token1: v3.token1!,
+      fee: v3.fee,
+      liquidityOK: v3.liquidityOK!,
+      src: 'onchain',
+      ts: Date.now()
+    };
+    saveTraits(traits);
+    return traits;
+  }
+
+  // Then Algebra
+  const alg = await tryAlgebra(client, pool);
+  if (alg.ok) {
+    const traits: PoolTraits = {
+      pool,
+      family: 'algebra',
+      token0: alg.token0!,
+      token1: alg.token1!,
+      liquidityOK: alg.liquidityOK!,
+      src: 'onchain',
+      ts: Date.now()
+    };
+    saveTraits(traits);
+    return traits;
+  }
+
+  // Solidly (stable/volatile)
+  const sol = await trySolidly(client, pool);
+  if (sol.ok) {
+    const traits: PoolTraits = {
+      pool,
+      family: 'univ2_solidly',
+      token0: sol.token0!,
+      token1: sol.token1!,
+      stable: sol.stable!,
+      liquidityOK: sol.liquidityOK!,
+      src: 'onchain',
+      ts: Date.now()
+    };
+    saveTraits(traits);
+    return traits;
+  }
+
+  // Plain V2
+  const v2 = await tryV2(client, pool);
+  if (v2.ok) {
+    const traits: PoolTraits = {
+      pool,
+      family: 'univ2',
+      token0: v2.token0!,
+      token1: v2.token1!,
+      liquidityOK: v2.liquidityOK!,
+      src: 'onchain',
+      ts: Date.now()
+    };
+    saveTraits(traits);
+    return traits;
+  }
+
+  // If all probes failed, try to get more info for debugging
+  let lastError: Error | undefined;
+  try {
+    // Try a simple call to see if the address is a contract
+    const code = await client.getBytecode({ address: pool });
+    if (!code || code === '0x') {
+      throw new Error(`Pool ${pool} is not a contract (no code at address)`);
+    }
+  } catch (e) {
+    lastError = e instanceof Error ? e : new Error(String(e));
+  }
+
+  throw new Error(`Unable to classify pool ${pool}${lastError ? `: ${lastError.message}` : ''}`);
+}

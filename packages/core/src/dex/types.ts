@@ -39,6 +39,7 @@ export interface QuoteParamsSingle {
   fee?: number;              // For V3 only, provided by classifier later
   stable?: boolean;          // For Solidly only, provided by classifier later
   sqrtPriceLimitX96?: bigint; // Optional for V3/Algebra
+  poolAddress?: Address;     // Optional: pool address for Algebra deployer validation
 }
 
 export interface QuoteResult {

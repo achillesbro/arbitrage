@@ -1,8 +1,8 @@
 import { encodeAbiParameters, encodeFunctionData, type PublicClient } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap } from '../types.js';
-import IUniswapV3QuoterV2 from '../../abi/IUniswapV3QuoterV2.json' assert { type: 'json' };
-import IUniswapV3Quoter from '../../abi/IUniswapV3Quoter.json' assert { type: 'json' };
-import IUniswapV3SwapRouter from '../../abi/IUniswapV3SwapRouter.json' assert { type: 'json' };
+import IUniswapV3QuoterV2 from '../../abi/IUniswapV3QuoterV2.json';
+import IUniswapV3Quoter from '../../abi/IUniswapV3Quoter.json';
+import IUniswapV3SwapRouter from '../../abi/IUniswapV3SwapRouter.json';
 
 interface Clients {
   publicClient: PublicClient;

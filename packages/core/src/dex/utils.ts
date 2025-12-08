@@ -18,8 +18,17 @@ export function adapterFromProfile(profile: RouterProfile, clients: Clients): De
       return makeUniV2Adapter(clients, profile);
     case 'univ2_solidly':
       return makeSolidlyAdapter(clients, profile);
-    case 'algebra':
-      return makeAlgebraAdapter(clients, profile);
+    case 'algebra': {
+      const quoterPreferred = (profile.quoterV2 as `0x${string}` | undefined) ||
+        (profile.meta?.quoterPreferred as `0x${string}` | undefined);
+      const quoterLegacy = profile.meta?.quoterLegacy as `0x${string}` | undefined;
+      return makeAlgebraAdapter(clients, {
+        router: profile.router,
+        quoter: quoterPreferred,
+        factory: profile.factory,
+        quoterLegacy
+      });
+    }
     default:
       throw new Error(`Unknown family: ${profile.family}`);
   }

@@ -1,6 +1,6 @@
 import { encodeFunctionData, type PublicClient } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap } from '../types.js';
-import ISolidlyRouter from '../../abi/ISolidlyRouter.json' assert { type: 'json' };
+import ISolidlyRouter from '../../abi/ISolidlyRouter.json';
 
 interface Clients {
   publicClient: PublicClient;

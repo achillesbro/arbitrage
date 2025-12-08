@@ -1,0 +1,9 @@
+[
+  {
+    "inputs": [{"internalType": "bytes", "name": "path", "type": "bytes"}, {"internalType": "uint256", "name": "amountIn", "type": "uint256"}],
+    "name": "quoteExactInput",
+    "outputs": [{"internalType": "uint256", "name": "amountOut", "type": "uint256"}, {"internalType": "uint16[]", "name": "fees", "type": "uint16[]"}],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  }
+]

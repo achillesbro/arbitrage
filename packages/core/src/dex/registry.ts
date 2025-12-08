@@ -12,6 +12,36 @@ export const ROUTER_PROFILES: RouterProfile[] = [
     v3RouterVariant: 'router01_flat',
     v3QuoterOrder: ['v2', 'v1'],
     pathEncoding: 'v3',
+    meta: { chainId: 999 }
+  },
+  {
+    key: 'kittenswap_algebra',
+    name: 'Kittenswap (Algebra)',
+    family: 'algebra',
+    router: '0x4e73E421480a7E0C24fB3c11019254edE194f736',
+    factory: '0x5f95E92c338e6453111Fc55ee66D4AafccE661A7',
+    quoterV2: '0xc58874216AFe47779ADED27B8AAd77E8Bd6eBEBb',
+    quoterV1: '0x3aA96eDb755C44F3E50C5408a36abb52f28326Ba',
+    pathEncoding: 'algebra',
+    meta: {
+      quoterPreferred: '0xc58874216AFe47779ADED27B8AAd77E8Bd6eBEBb',
+      quoterLegacy: '0x3aA96eDb755C44F3E50C5408a36abb52f28326Ba',
+      spender: '0x4e73E421480a7E0C24fB3c11019254edE194f736',
+      chainId: 999
+    }
+  },
+  {
+    key: 'hyperswap_v2',
+    name: 'HyperSwap V2',
+    family: 'univ2',
+    router: '0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A',
+    factory: '0x724412C00059bf7d6ee7d4a1d0D5cd4de3ea1C48',
+    pathEncoding: 'v2_array',
+    meta: {
+      initCodeHash: '0xc83d9df19c8c8a0a1229bd3122cbb86fd8ff56f79cc6781c15999d39425466e9',
+      multicall: '0x4a6907aE3c5bbcC54829Fe64BA29dDb1A59C8E98',
+      chainId: 999
+    }
   },
   {
     key: 'generic_univ3_tuple',

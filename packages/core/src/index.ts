@@ -21,4 +21,9 @@ export type {
 export { getProfileByKey, ROUTER_PROFILES } from "./dex/registry.js";
 export { applySlippage as applySlippageDex, RISK } from "./dex/policy.js";
 export { adapterFromProfile } from "./dex/utils.js";
+// Classifier module exports
+export type { Family, PoolTraits } from "./classifier/types.js";
+export { classifyPool } from "./classifier/index.js";
+export { fetchPairsByToken, fetchPairLatest } from "./classifier/dexscreen.js";
+export { makeProbeClient, tryV3, tryAlgebra, trySolidly, tryV2 } from "./classifier/probes.js";
 

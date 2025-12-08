@@ -1,0 +1,38 @@
+[
+  {
+    "type": "function",
+    "name": "token0",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [{"type": "address"}]
+  },
+  {
+    "type": "function",
+    "name": "token1",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [{"type": "address"}]
+  },
+  {
+    "type": "function",
+    "name": "liquidity",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [{"type": "uint128"}]
+  },
+  {
+    "type": "function",
+    "name": "globalState",
+    "stateMutability": "view",
+    "inputs": [],
+    "outputs": [
+      { "name": "price", "type": "uint160" },
+      { "name": "tick", "type": "int24" },
+      { "name": "fee", "type": "uint16" },
+      { "name": "timepointIndex", "type": "uint16" },
+      { "name": "communityFeeToken0", "type": "uint8" },
+      { "name": "communityFeeToken1", "type": "uint8" },
+      { "name": "unlocked", "type": "bool" }
+    ]
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "0xe6111ad7589e41b71d8b530957cb4b2c0069f615": {
+    "pool": "0xe6111ad7589e41b71d8b530957cb4b2c0069f615",
+    "family": "univ2",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765203345583
+  },
+  "0x12df9913e9e08453440e3c4b1ae73819160b513e": {
+    "pool": "0x12df9913e9e08453440e3c4b1ae73819160b513e",
+    "family": "algebra",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765203562985
+  },
+  "0xe712d505572b3f84c1b4deb99e1beab9dd0e23c9": {
+    "pool": "0xe712D505572b3f84C1B4deB99E1BeAb9dd0E23c9",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    "fee": 3000,
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765203747402
+  },
+  "0x71d1fde797e1810711e4c9abcfca6ef04c266196": {
+    "pool": "0x71d1FDE797e1810711E4C9abcFcA6Ef04C266196",
+    "family": "algebra",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x618275F8EFE54c2afa87bfB9F210A52F0fF89364",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765206899372
+  }
+}

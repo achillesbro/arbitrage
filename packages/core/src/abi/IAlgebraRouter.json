@@ -1,6 +1,20 @@
 [
   {
     "type": "function",
+    "name": "poolDeployer",
+    "inputs": [],
+    "outputs": [{"type": "address"}],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "factory",
+    "inputs": [],
+    "outputs": [{"type": "address"}],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "exactInputSingle",
     "inputs": [
       {
@@ -9,11 +23,31 @@
         "components": [
           { "name": "tokenIn", "type": "address" },
           { "name": "tokenOut", "type": "address" },
+          { "name": "deployer", "type": "address" },
           { "name": "recipient", "type": "address" },
           { "name": "deadline", "type": "uint256" },
           { "name": "amountIn", "type": "uint256" },
           { "name": "amountOutMinimum", "type": "uint256" },
-          { "name": "sqrtPriceLimitX96", "type": "uint160" }
+          { "name": "limitSqrtPrice", "type": "uint160" }
+        ]
+      }
+    ],
+    "outputs": [{ "name": "amountOut", "type": "uint256" }],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "exactInput",
+    "inputs": [
+      {
+        "type": "tuple",
+        "name": "params",
+        "components": [
+          { "name": "path", "type": "bytes" },
+          { "name": "recipient", "type": "address" },
+          { "name": "deadline", "type": "uint256" },
+          { "name": "amountIn", "type": "uint256" },
+          { "name": "amountOutMinimum", "type": "uint256" }
         ]
       }
     ],
