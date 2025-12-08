@@ -34,12 +34,14 @@ export const ROUTER_PROFILES: RouterProfile[] = [
     key: 'hyperswap_v2',
     name: 'HyperSwap V2',
     family: 'univ2',
-    router: '0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A',
+    router: '0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A', // Router for quoting
     factory: '0x724412C00059bf7d6ee7d4a1d0D5cd4de3ea1C48',
     pathEncoding: 'v2_array',
     meta: {
       initCodeHash: '0xc83d9df19c8c8a0a1229bd3122cbb86fd8ff56f79cc6781c15999d39425466e9',
       multicall: '0x4a6907aE3c5bbcC54829Fe64BA29dDb1A59C8E98',
+      executionRouter: '0x6d99e7f6747af2cdbb5164b6dd50e40d4fde1e77', // Router for execution (multicall-enabled)
+      wrapInMulticall: true, // Enable multicall wrapping for V2 swaps
       chainId: 999
     }
   },

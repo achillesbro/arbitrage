@@ -35,5 +35,23 @@
     "liquidityOK": true,
     "src": "onchain",
     "ts": 1765206899372
+  },
+  "0xa19ea099afed76d1cf5f84c6c863365e5798a7ca": {
+    "pool": "0xA19EA099AFED76d1cF5F84C6c863365E5798a7CA",
+    "family": "algebra",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xa320D9f65ec992EfF38622c63627856382Db726c",
+    "liquidityOK": false,
+    "src": "onchain",
+    "ts": 1765212952788
+  },
+  "0x056f0975f104cb5318ecc55f0c82b33a756d29c6": {
+    "pool": "0x056f0975f104cb5318ecc55f0c82b33a756d29c6",
+    "family": "algebra",
+    "token0": "0x47bb061C0204Af921F43DC73C7D7768d2672DdEE",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "liquidityOK": false,
+    "src": "onchain",
+    "ts": 1765213852263
   }
 }
