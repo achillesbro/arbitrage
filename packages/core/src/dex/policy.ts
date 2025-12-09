@@ -6,7 +6,7 @@ export const MINOUT_REQUIRE_NONZERO = true;
 export const SPOT_MINOUT_HAIRCUT_BPS = 150; // 1.50% haircut on spot-derived minOut
 
 // CL-V4 tickSpacing discovery
-export const V4_TICK_SPACING_WHITELIST: number[] = [50, 60, 25, 10, 1, 100, 200];
+export const V4_TICK_SPACING_WHITELIST: number[] = [50, 60, 25, 10, 1, 100, 150, 200];
 export const TICK_SPACING_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 
 // Multicall usage + rate-limiting
