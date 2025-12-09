@@ -5,6 +5,7 @@ import { makeUniV3TickSpacingAdapter } from './adapters/univ3Tick.js';
 import { makeUniV2Adapter } from './adapters/univ2.js';
 import { makeSolidlyAdapter } from './adapters/solidly.js';
 import { makeAlgebraAdapter } from './adapters/algebra.js';
+import { makeUniversalRouterAdapter } from './adapters/universalRouter.js';
 
 interface Clients {
   publicClient: PublicClient;
@@ -56,4 +57,15 @@ export function adapterFromProfile(profile: RouterProfile, clients: Clients): De
     default:
       throw new Error(`Unknown family: ${profile.family}`);
   }
+}
+
+export function getExecutionAdapter(clients: Clients, profile: RouterProfile) {
+  // Prefer UR when enabled
+  if (profile.family === 'univ3' && profile.meta?.urEnabled && profile.meta?.universalRouter) {
+    return makeUniversalRouterAdapter(clients, { 
+      urAddress: profile.meta.universalRouter as `0x${string}` 
+    });
+  }
+  // Fallback to family routers (handled by adapterFromProfile)
+  return null;
 }

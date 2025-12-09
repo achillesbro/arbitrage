@@ -67,13 +67,9 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
     family: 'univ3',
     supports: (p) => !!p.tokenIn && !!p.tokenOut && typeof p.amountIn === 'bigint',
     async quote(p: QuoteParamsSingle): Promise<QuoteResult> {
-      if (!p.fee) {
-        throw new Error('Fee is required for Uni-V3 quotes');
-      }
-
-      // For fee-tiered pools, read fee from pool if not provided
+      // Always read fee from pool if missing (works for Ramses + most V3 forks with dynamic fees)
       let fee = p.fee;
-      if (isFeeTiered && p.poolAddress && !fee) {
+      if (!fee && p.poolAddress) {
         try {
           const poolFee = await publicClient.readContract({
             address: p.poolAddress,
@@ -83,8 +79,15 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
           });
           fee = Number(poolFee);
         } catch {
-          // Keep original fee
+          // If pool.fee() fails, require fee to be provided
+          if (!p.fee) {
+            throw new Error('Fee is required for Uni-V3 quotes (could not read from pool)');
+          }
         }
+      }
+      
+      if (!fee) {
+        throw new Error('Fee is required for Uni-V3 quotes');
       }
 
       // Validate quoters against factory
@@ -120,7 +123,7 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
               };
             } catch {
               // If single fails and is fee-tiered, try path-based quoting
-              if (isFeeTiered) {
+              if (isFeeTiered || !p.fee) {
                 try {
                   const path = encodeV3PathSingle(p.tokenIn, fee, p.tokenOut);
                   const result = await publicClient.readContract({
@@ -255,7 +258,11 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
             ? (p.amountIn * priceX128) / (Q96 * Q96) 
             : (p.amountIn * (Q96 * Q96)) / priceX128;
 
-          const minOutSpot = (amountOutSpot * BigInt(10_000 - SPOT_MINOUT_HAIRCUT_BPS)) / 10_000n;
+          // For dynamic-fee profiles (Ramses), increase haircut by +50 bps
+          const label = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
+          const isDynamicFee = profile.meta?.dynamicFee === true || label.includes('Ramses');
+          const haircutBps = isDynamicFee ? SPOT_MINOUT_HAIRCUT_BPS + 50 : SPOT_MINOUT_HAIRCUT_BPS;
+          const minOutSpot = (amountOutSpot * BigInt(10_000 - haircutBps)) / 10_000n;
 
           return {
             amountOut: amountOutSpot,
@@ -272,7 +279,26 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
       throw new Error(`No working V3 quoter available for profile ${profile.key}`);
     },
     async encodeSwap(p: EncodeParamsSingle): Promise<EncodedSwap> {
-      if (!p.fee) {
+      // Always read fee from pool if missing (for dynamic fees like Ramses)
+      let fee = p.fee;
+      if (!fee && (p as any).poolAddress) {
+        try {
+          const poolFee = await publicClient.readContract({
+            address: (p as any).poolAddress,
+            abi: IUniswapV3Pool,
+            functionName: 'fee',
+            args: []
+          });
+          fee = Number(poolFee);
+        } catch {
+          // If pool.fee() fails, require fee to be provided
+          if (!p.fee) {
+            throw new Error('Fee is required for Uni-V3 swaps (could not read from pool)');
+          }
+        }
+      }
+      
+      if (!fee) {
         throw new Error('Fee is required for Uni-V3 swaps');
       }
 
@@ -300,7 +326,7 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
           [
             p.tokenIn,
             p.tokenOut,
-            p.fee,
+            fee,
             p.recipient,
             p.deadline,
             p.amountIn,
@@ -320,16 +346,16 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
         const data = encodeFunctionData({
           abi: IUniswapV3SwapRouter,
           functionName: 'exactInputSingle',
-          args: [{
-            tokenIn: p.tokenIn,
-            tokenOut: p.tokenOut,
-            fee: p.fee,
-            recipient: p.recipient,
-            deadline: p.deadline,
-            amountIn: p.amountIn,
-            amountOutMinimum: p.amountOutMinimum,
-            sqrtPriceLimitX96: p.sqrtPriceLimitX96 ?? 0n,
-          }]
+            args: [{
+              tokenIn: p.tokenIn,
+              tokenOut: p.tokenOut,
+              fee: fee,
+              recipient: p.recipient,
+              deadline: p.deadline,
+              amountIn: p.amountIn,
+              amountOutMinimum: p.amountOutMinimum,
+              sqrtPriceLimitX96: p.sqrtPriceLimitX96 ?? 0n,
+            }]
         });
 
         return { to: router, data, value: 0n };

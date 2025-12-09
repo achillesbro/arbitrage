@@ -9,7 +9,8 @@ config({ path: resolve(__dirname, '../../../.env') });
 
 import { createPublicClient, createWalletClient, http, parseUnits, formatUnits, defineChain, encodeFunctionData } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { classifyPool, getProfileByKey, adapterFromProfile, applySlippageDex as applySlippage, decodeRevertReason } from '@amm-arb-bot/core';
+import { classifyPool, getProfileByKey, adapterFromProfile, applySlippageDex as applySlippage, decodeRevertReason, getExecutionAdapter, makeURStrategy } from '@amm-arb-bot/core';
+import type { URExecPlan } from '@amm-arb-bot/core';
 
 // Minimal ERC20 ABI for balance and approval checks
 const ERC20_ABI = [
@@ -58,6 +59,7 @@ async function main() {
   const tokenOut = process.env.TOKEN_OUT as `0x${string}`;
   const decIn = Number(process.env.DEC_IN ?? 6);
   const amountIn = parseUnits(process.env.AMOUNT_IN ?? '5', decIn);
+  const useUR = process.env.USE_UR === 'true' || process.env['--use-ur'] === 'true';
 
   let traits;
   try {
@@ -140,11 +142,11 @@ async function main() {
   let quote, minOut, deadline;
   deadline = BigInt(Math.floor(Date.now() / 1000) + 120);
   try {
-    // Pass pool address for Algebra, tick-spacing pools, and V3 for spot fallback
+    // Pass pool address for Algebra, tick-spacing pools, and V3 for spot fallback + dynamic fee reading
     const quoteParams: any = { tokenIn, tokenOut, amountIn, fee, tickSpacing, stable };
     const needsPoolAddress = traits.family === 'algebra' || 
       (traits.family === 'univ3' && 'variant' in traits && (traits as { variant?: string }).variant === 'tickSpacing') ||
-      (traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered'); // V3 needs pool for spot fallback
+      (traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered'); // V3 needs pool for spot fallback + dynamic fee
     if (needsPoolAddress) {
       quoteParams.poolAddress = pool;
     }
@@ -179,10 +181,28 @@ async function main() {
         console.log('tickSpacing:', traitsWithVariant.tickSpacing || 'unknown');
       }
       // UltraSolid-specific logging
-      if (profile.meta?.label?.includes('UltraSolid')) {
+      const label = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
+      if (label.includes('UltraSolid')) {
         console.log('router:', profile.router);
         console.log('quoterMethod:', method);
         if (fee) console.log('fee:', fee);
+      }
+      
+      // Ramses-specific logging
+      if (label.includes('Ramses')) {
+        console.log('router:', profile.router);
+        console.log('quoterMethod:', method);
+        if (fee) {
+          console.log('fee:', fee);
+          // Check if fee was read from pool (fee was not provided initially but poolAddress was)
+          const feeReadFromPool = !traits.fee && traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered';
+          console.log('feeReadFromPool:', feeReadFromPool ? 'true' : 'false');
+        }
+        if (quote?.aux?.minOutSpot) {
+          console.log('minOutSource: spot-derived');
+        } else {
+          console.log('minOutSource: slippage-applied');
+        }
       }
     }
   } else {
@@ -212,8 +232,8 @@ async function main() {
         deadline,
         fee, tickSpacing, stable
       };
-      // Pass poolAddress for tick-spacing pools (always needed for tick spacing discovery)
-      if (traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing') {
+      // Pass poolAddress for tick-spacing pools and dynamic-fee pools (for fee reading)
+      if (traits.family === 'univ3' && (traitsWithVariant.variant === 'tickSpacing' || profile.meta?.dynamicFee === true)) {
         encodeParams.poolAddress = pool;
       }
       // Pass quote aux data for minOut fallback
@@ -227,7 +247,16 @@ async function main() {
       console.log('calldata.len:', calldataLen);
       
       // UltraSolid-specific logging
-      if (profile.meta?.label?.includes('UltraSolid')) {
+      const label = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
+      if (label.includes('UltraSolid')) {
+        console.log('router:', enc.to);
+        console.log('quoterMethod:', quote?.aux?.method || 'unknown');
+        if (fee) console.log('fee:', fee);
+        console.log('calldataLen:', calldataLen);
+      }
+      
+      // Ramses-specific logging
+      if (label.includes('Ramses')) {
         console.log('router:', enc.to);
         console.log('quoterMethod:', quote?.aux?.method || 'unknown');
         if (fee) console.log('fee:', fee);
@@ -235,6 +264,11 @@ async function main() {
       }
 
       if (process.env.EXECUTE === 'true') {
+        // Check if UR execution is enabled and available
+        const urAdapter = useUR && profile.meta?.urEnabled ? getExecutionAdapter({ publicClient, walletClient }, profile) : null;
+        const executor = urAdapter ? 'UR' : 'SwapRouter';
+        console.log('executor:', executor);
+        
         // Check balance and approval before executing
         console.log('\n=== Pre-flight checks ===');
         
@@ -253,8 +287,8 @@ async function main() {
           throw new Error(`Insufficient balance: have ${formatUnits(balance, decIn)}, need ${formatUnits(amountIn, decIn)}`);
         }
         
-        // Check approval
-        const routerAddress = enc.to;
+        // Check approval - use UR address if UR is enabled, otherwise use router
+        const routerAddress = urAdapter ? (profile.meta?.universalRouter as `0x${string}`) : enc.to;
         const currentAllowance = await publicClient.readContract({
           address: tokenIn,
           abi: ERC20_ABI,
@@ -266,7 +300,7 @@ async function main() {
         console.log(`Required allowance: ${amountIn.toString()}`);
         
         if (currentAllowance < amountIn) {
-          console.log('\nApproval needed. Approving router...');
+          console.log(`\nApproval needed. Approving ${executor}...`);
           const approveData = encodeFunctionData({
             abi: ERC20_ABI,
             functionName: 'approve',
@@ -289,51 +323,160 @@ async function main() {
         
         console.log('\n=== Executing swap ===');
         try {
-          // Try to simulate first to get better error messages
-          try {
-            await publicClient.call({
-              account: account.address,
-              to: enc.to,
-              data: enc.data,
-              value: enc.value ?? 0n
-            });
-          } catch (simError: any) {
-            // If simulation fails, try to decode the error
-            const revertReason = decodeRevertReason(simError);
-            if (revertReason && revertReason !== simError?.message) {
-              console.error('Simulation revert reason:', revertReason);
-            } else if (simError?.data) {
-              console.error('Simulation revert data:', simError.data);
+          if (urAdapter) {
+            // UR execution path
+            // Read fee from pool if not already available
+            let feeForUR = fee;
+            if (!feeForUR && traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered') {
+              try {
+                const poolFee = await publicClient.readContract({
+                  address: pool,
+                  abi: [{ type: 'function', name: 'fee', inputs: [], outputs: [{ type: 'uint24' }] }] as any,
+                  functionName: 'fee',
+                  args: [] as any
+                }) as bigint;
+                feeForUR = Number(poolFee);
+              } catch {
+                // Keep existing fee
+              }
             }
-            // Don't throw here, still try to send the transaction
-            console.log('Simulation failed, but attempting transaction anyway...');
-          }
-          
-          const hash = await walletClient.sendTransaction({ 
-            to: enc.to, 
-            data: enc.data, 
-            value: enc.value ?? 0n, 
-            account 
-          });
-          console.log('tx:', hash);
-          console.log('Waiting for confirmation...');
-          const receipt = await publicClient.waitForTransactionReceipt({ hash });
-          console.log('Confirmed in block:', receipt.blockNumber);
-          console.log('Status:', receipt.status === 'success' ? 'SUCCESS' : 'FAILED');
-          
-          // Log realizedOut for UltraSolid
-          if (profile.meta?.label?.includes('UltraSolid') && receipt.status === 'success') {
+            
+            const plan: URExecPlan = {
+              kind: 'v3_exactIn_single',
+              tokenIn,
+              tokenOut,
+              fee: feeForUR!,
+              amountIn,
+              amountOutMin: minOut,
+              recipient: account.address,
+              sqrtPriceLimitX96: 0n,
+              deadline: deadline
+            };
+            
+            // Build UR commands/inputs for logging
+            const urStrategy = makeURStrategy();
+            const { commands, inputs } = urStrategy.build(plan);
+            console.log('ur.commandsLen:', (commands.length - 2) / 2);
+            console.log('ur.inputsCount:', inputs.length);
+            console.log('feeReadFromPool:', !fee && feeForUR ? 'true' : 'false');
+            console.log('minOut:', minOut.toString());
+            
+            // Simulate
             try {
-              const balanceAfter = await publicClient.readContract({
-                address: tokenOut,
-                abi: ERC20_ABI,
-                functionName: 'balanceOf',
-                args: [account.address]
-              }) as bigint;
-              // Note: This is a simplified calculation - in production you'd track balance before/after
-              console.log('realizedOut: (check balance manually -', balanceAfter.toString(), 'tokens)');
-            } catch {
-              // Ignore balance check errors
+              await urAdapter.simulate(plan);
+            } catch (simError: any) {
+              const revertReason = decodeRevertReason(simError);
+              if (revertReason && revertReason !== simError?.message) {
+                console.error('UR Simulation revert reason:', revertReason);
+              }
+              console.log('UR Simulation failed, but attempting transaction anyway...');
+            }
+            
+            // Execute
+            const { hash } = await urAdapter.execute(plan);
+            console.log('tx:', hash);
+            console.log('Waiting for confirmation...');
+            const receipt = await publicClient.waitForTransactionReceipt({ hash });
+            console.log('Confirmed in block:', receipt.blockNumber);
+            console.log('Status:', receipt.status === 'success' ? 'SUCCESS' : 'FAILED');
+            
+            // Log realizedOut for UR execution
+            const receiptLabel = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
+            if ((receiptLabel.includes('UltraSolid') || receiptLabel.includes('Ramses')) && receipt.status === 'success') {
+              try {
+                const balanceBefore = await publicClient.readContract({
+                  address: tokenOut,
+                  abi: ERC20_ABI,
+                  functionName: 'balanceOf',
+                  args: [account.address]
+                }) as bigint;
+                
+                // Wait a bit for balance to update
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                const balanceAfter = await publicClient.readContract({
+                  address: tokenOut,
+                  abi: ERC20_ABI,
+                  functionName: 'balanceOf',
+                  args: [account.address]
+                }) as bigint;
+                
+                const realizedOut = balanceAfter - balanceBefore;
+                console.log('realizedOut:', realizedOut.toString());
+                
+                if (quote && quote.amountOut > 0n) {
+                  const slippageRealized = Number((realizedOut * 10000n - quote.amountOut * 10000n) * 100n / quote.amountOut) / 100;
+                  console.log('slippageRealized:', slippageRealized.toFixed(2) + '%');
+                }
+              } catch {
+                // Ignore balance check errors
+              }
+            }
+          } else {
+            // Standard SwapRouter execution path
+            // Try to simulate first to get better error messages
+            try {
+              await publicClient.call({
+                account: account.address,
+                to: enc.to,
+                data: enc.data,
+                value: enc.value ?? 0n
+              });
+            } catch (simError: any) {
+              // If simulation fails, try to decode the error
+              const revertReason = decodeRevertReason(simError);
+              if (revertReason && revertReason !== simError?.message) {
+                console.error('Simulation revert reason:', revertReason);
+              } else if (simError?.data) {
+                console.error('Simulation revert data:', simError.data);
+              }
+              // Don't throw here, still try to send the transaction
+              console.log('Simulation failed, but attempting transaction anyway...');
+            }
+            
+            const hash = await walletClient.sendTransaction({ 
+              to: enc.to, 
+              data: enc.data, 
+              value: enc.value ?? 0n, 
+              account 
+            });
+            console.log('tx:', hash);
+            console.log('Waiting for confirmation...');
+            const receipt = await publicClient.waitForTransactionReceipt({ hash });
+            console.log('Confirmed in block:', receipt.blockNumber);
+            console.log('Status:', receipt.status === 'success' ? 'SUCCESS' : 'FAILED');
+            
+            // Log realizedOut for UltraSolid and Ramses
+            const receiptLabel = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
+            if ((receiptLabel.includes('UltraSolid') || receiptLabel.includes('Ramses')) && receipt.status === 'success') {
+              try {
+                const balanceBefore = await publicClient.readContract({
+                  address: tokenOut,
+                  abi: ERC20_ABI,
+                  functionName: 'balanceOf',
+                  args: [account.address]
+                }) as bigint;
+                
+                // Wait a bit for balance to update
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                
+                const balanceAfter = await publicClient.readContract({
+                  address: tokenOut,
+                  abi: ERC20_ABI,
+                  functionName: 'balanceOf',
+                  args: [account.address]
+                }) as bigint;
+                
+                const realizedOut = balanceAfter - balanceBefore;
+                console.log('realizedOut:', realizedOut.toString());
+                
+                if (quote && quote.amountOut > 0n) {
+                  const slippageRealized = Number((realizedOut * 10000n - quote.amountOut * 10000n) * 100n / quote.amountOut) / 100;
+                  console.log('slippageRealized:', slippageRealized.toFixed(2) + '%');
+                }
+              } catch {
+                // Ignore balance check errors
+              }
             }
           }
         } catch (txError: any) {

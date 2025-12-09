@@ -144,6 +144,41 @@ export const ROUTER_PROFILES: RouterProfile[] = [
       gaugeFactory: '0x29d06750F3AD1fd0E3bCff43C8Ce64e763F31519'
     }
   },
+  {
+    key: 'ramses_v3',
+    name: 'Ramses V3',
+    family: 'univ3',
+    router: '0x76D91074B46fF76E04FE59a90526a40009943fd2',
+    factory: '0x07E60782535752be279929e2DFfDd136Db2e6b45',
+    quoterV2: '0x403Bf94fe505cA0F0b1563C350B57dCeC8303ECd',
+    quoterV1: '0x5126e63dD031301ACCDf1a5137EA5CAEB1125D52',
+    v3RouterVariant: 'swaprouter_tuple',
+    v3QuoterOrder: ['v2', 'v1'],
+    pathEncoding: 'v3',
+    meta: {
+      label: 'Ramses V3',
+      variant: 'feeTiered',
+      chainId: 999,
+      universalRouter: '0xc43b33b5DF826A48DAE764817647824ED4f476a7',
+      urEnabled: true,
+      tickLens: '0x3F96AF2E8184838355249b8580cbFDAafA16bA5a',
+      multicall: '0xD933929feBCe5494677EC22b7e7FaCA956311d37',
+      dynamicFee: true
+    }
+  },
+  {
+    key: 'ramses_v2',
+    name: 'Ramses V2 (Legacy)',
+    family: 'univ2',
+    router: '0xdcC44285fBc236457A5cd91C2f77AD8421B0D8ED',
+    factory: '0xd0a07E160511c40ccD5340e94660E9C9c01b0D27',
+    pathEncoding: 'v2_array',
+    meta: {
+      label: 'Ramses V2 (Legacy)',
+      chainId: 999,
+      gaugeFactory: '0x1AD1DC4430bD55FbD19f151F6f3CDB4Bb473Fa16'
+    }
+  },
 ];
 
 export function getProfileByKey(key: string): RouterProfile {
@@ -176,6 +211,33 @@ export const DEX_PROFILES = {
     router: '0xaF9C7c48e8489F640c6694037bA24846a1fEC60e',
     meta: {
       gaugeFactory: '0x29d06750F3AD1fd0E3bCff43C8Ce64e763F31519'
+    }
+  },
+  ramses_v3: {
+    family: 'univ3' as const,
+    chainId: 999,
+    label: 'Ramses V3',
+    factory: '0x07E60782535752be279929e2DFfDd136Db2e6b45',
+    router: '0x76D91074B46fF76E04FE59a90526a40009943fd2',
+    quoterV2: '0x403Bf94fe505cA0F0b1563C350B57dCeC8303ECd',
+    quoter: '0x5126e63dD031301ACCDf1a5137EA5CAEB1125D52',
+    meta: {
+      variant: 'feeTiered',
+      universalRouter: '0xc43b33b5DF826A48DAE764817647824ED4f476a7',
+      urEnabled: true,
+      tickLens: '0x3F96AF2E8184838355249b8580cbFDAafA16bA5a',
+      multicall: '0xD933929feBCe5494677EC22b7e7FaCA956311d37',
+      dynamicFee: true
+    }
+  },
+  ramses_v2: {
+    family: 'univ2' as const,
+    chainId: 999,
+    label: 'Ramses V2 (Legacy)',
+    factory: '0xd0a07E160511c40ccD5340e94660E9C9c01b0D27',
+    router: '0xdcC44285fBc236457A5cd91C2f77AD8421B0D8ED',
+    meta: {
+      gaugeFactory: '0x1AD1DC4430bD55FbD19f151F6f3CDB4Bb473Fa16'
     }
   },
 };

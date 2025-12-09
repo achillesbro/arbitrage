@@ -17,6 +17,8 @@ import { DEX_PROFILES } from '../dex/registry.js';
 
 const US_V3_FACTORY = DEX_PROFILES.ultrasolid_v3.factory.toLowerCase();
 const US_V2_FACTORY = DEX_PROFILES.ultrasolid_v2.factory.toLowerCase();
+const RAMSES_V3_FACTORY = DEX_PROFILES.ramses_v3.factory.toLowerCase();
+const RAMSES_V2_FACTORY = DEX_PROFILES.ramses_v2.factory.toLowerCase();
 
 // Hybra factory addresses
 const HYBRA_V4_FACTORY = '0x32b9dA73215255d50D84FeB51540B75acC1324c2' as Address;
@@ -43,6 +45,90 @@ async function tryRead(client: PublicClient, address: Address, abi: any, functio
     done();
     return { ok: false };
   }
+}
+
+// Factory-first classification for Ramses pools
+export async function classifyRamses(publicClient: PublicClient, poolAddr: Address) {
+  const pool = poolAddr.toLowerCase();
+  
+  // Try direct pool.factory() read (some V3 forks expose it)
+  try {
+    const fac = await publicClient.readContract({
+      address: poolAddr,
+      abi: IUniswapV3Pool as any,
+      functionName: 'factory',
+      args: []
+    }) as string;
+    if (fac?.toLowerCase() === RAMSES_V3_FACTORY) {
+      // Read the actual fee from the pool (dynamic)
+      const fee = await publicClient.readContract({
+        address: poolAddr,
+        abi: IUniswapV3Pool as any,
+        functionName: 'fee',
+        args: []
+      }) as bigint;
+      return { ok: true, family: 'univ3' as const, variant: 'feeTiered' as const, fee: Number(fee) };
+    }
+  } catch {}
+  
+  // Reverse lookup (V3): get token0, token1, then factory.getPool(token0, token1, fee)
+  try {
+    const t0 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IUniswapV3Pool as any,
+      functionName: 'token0',
+      args: []
+    }) as `0x${string}`;
+    const t1 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IUniswapV3Pool as any,
+      functionName: 'token1',
+      args: []
+    }) as `0x${string}`;
+    // Read current fee from the pool (dynamic)
+    const fee = await publicClient.readContract({
+      address: poolAddr,
+      abi: IUniswapV3Pool as any,
+      functionName: 'fee',
+      args: []
+    }) as bigint;
+    const got = await publicClient.readContract({
+      address: RAMSES_V3_FACTORY as `0x${string}`,
+      abi: IUniswapV3Factory as any,
+      functionName: 'getPool',
+      args: [t0, t1, Number(fee)]
+    }) as string;
+    if (got?.toLowerCase() === pool) {
+      return { ok: true, family: 'univ3' as const, variant: 'feeTiered' as const, fee: Number(fee) };
+    }
+  } catch {}
+  
+  // Reverse lookup (V2): token0/1 then factory.getPair
+  try {
+    const t0 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IUniswapV2Pair as any,
+      functionName: 'token0',
+      args: []
+    }) as `0x${string}`;
+    const t1 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IUniswapV2Pair as any,
+      functionName: 'token1',
+      args: []
+    }) as `0x${string}`;
+    const got = await publicClient.readContract({
+      address: RAMSES_V2_FACTORY as `0x${string}`,
+      abi: IUniswapV2Factory as any,
+      functionName: 'getPair',
+      args: [t0, t1]
+    }) as string;
+    if (got?.toLowerCase() === pool) {
+      return { ok: true, family: 'univ2' as const };
+    }
+  } catch {}
+  
+  return { ok: false };
 }
 
 // Factory-first classification for UltraSolid pools

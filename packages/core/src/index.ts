@@ -20,7 +20,9 @@ export type {
 } from "./dex/types.js";
 export { getProfileByKey, ROUTER_PROFILES } from "./dex/registry.js";
 export { applySlippage as applySlippageDex, RISK } from "./dex/policy.js";
-export { adapterFromProfile } from "./dex/utils.js";
+export { adapterFromProfile, getExecutionAdapter } from "./dex/utils.js";
+export { makeURStrategy } from "./dex/ur/strategy.js";
+export type { URExecPlan, URStrategy } from "./dex/ur/types.js";
 // Classifier module exports
 export type { Family, PoolTraits } from "./classifier/types.js";
 export { classifyPool } from "./classifier/index.js";

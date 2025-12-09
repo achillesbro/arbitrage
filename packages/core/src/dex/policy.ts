@@ -30,6 +30,9 @@ export const ALGEBRA_MAX_INFLIGHT = 4;
 // Rate limit: minimal delay between batches (ms)
 export const ALGEBRA_MIN_DELAY_MS = 150;
 
+// Quote TTL for dynamic-fee profiles (Ramses)
+export const MAX_QUOTE_AGE_SECONDS = 12; // Reduced from 30 for dynamic fees
+
 // Legacy slippage constants (for other DEX families)
 export const RISK = {
   DEFAULT_SLIPPAGE_BPS: 100,

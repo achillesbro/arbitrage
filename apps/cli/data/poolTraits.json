@@ -53,5 +53,37 @@
     "liquidityOK": true,
     "src": "onchain",
     "ts": 1765214131359
+  },
+  "0x6297d78cf834de4aa2b82377e35c0951f49396f5": {
+    "pool": "0x6297d78cf834de4aa2b82377e35c0951f49396f5",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xfD739d4e423301CE9385c1fb8850539D657C296D",
+    "fee": 100,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765272739207
+  },
+  "0xe5b51f0519819e609447ab1239cf7d4324c76ceb": {
+    "pool": "0xe5b51f0519819e609447ab1239cf7d4324c76ceb",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xBe6727B535545C67d5cAa73dEa54865B92CF7907",
+    "fee": 1700,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765274595930
+  },
+  "0xa33601b7811dc089cafeb7c7b97fc4c8271899b2": {
+    "pool": "0xa33601b7811dc089cafeb7c7b97fc4c8271899b2",
+    "family": "univ2_solidly",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x555570a286F15EbDFE42B66eDE2f724Aa1AB5555",
+    "stable": false,
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765274647578
   }
 }
