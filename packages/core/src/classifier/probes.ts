@@ -3,6 +3,7 @@ import type { Address } from '../dex/types.js';
 import IUniswapV2Pair from '../abi/IUniswapV2Pair.json';
 import ISolidlyPair from '../abi/ISolidlyPair.json';
 import IUniswapV3Pool from '../abi/IUniswapV3Pool.json';
+import IHybraCLPool from '../abi/IHybraCLPool.json';
 import IHybraCLPoolV4 from '../abi/IHybraCLPoolV4.json';
 import IHybraCLFactoryV4 from '../abi/IHybraCLFactoryV4.json';
 import IAlgebraPool from '../abi/IAlgebraPool.json';
@@ -11,8 +12,9 @@ import { rl, done } from '../dex/io.js';
 import { codehash, matchesCodehash, POOL_CODEHASH } from './fingerprints.js';
 import { V4_TICK_SPACING_WHITELIST } from '../dex/policy.js';
 
-// Hybra V4 factory address
+// Hybra factory addresses
 const HYBRA_V4_FACTORY = '0x32b9dA73215255d50D84FeB51540B75acC1324c2' as Address;
+const HYBRA_V3_FACTORY = '0x2dC0Ec0F0db8bAF250eCccF268D7dFbF59346E5E' as Address;
 
 export function makeProbeClient(rpc: string): PublicClient {
   const chain = defineChain({
@@ -78,86 +80,208 @@ export async function tryV3(client: PublicClient, pool: Address) {
   }
 }
 
-// Probe for V4 tick-spacing pools (has tickSpacing() but no fee())
+// Probe for V4 tick-spacing pools (factory-first classification)
 export async function tryV3TickSpacing(client: PublicClient, pool: Address) {
   try {
-    // Check codehash first for fast path
+    // Fast path: codehash check
     if (POOL_CODEHASH.hybra_v4) {
       const hash = await codehash(client as any, pool);
       if (matchesCodehash(hash, POOL_CODEHASH.hybra_v4)) {
-        // Fast path: known V4 codehash, proceed with reads
+        // Known V4 codehash, proceed with factory check
       }
     }
 
-    // Must have slot0 for CL pools
-    const slot0Read = await tryRead(client, pool, IHybraCLPoolV4, 'slot0');
-    if (!slot0Read.ok) return { ok: false };
-
-    // Verify fee() does NOT exist (V4 doesn't have it)
-    const feeRead = await tryRead(client, pool, IUniswapV3Pool, 'fee');
-    if (feeRead.ok) return { ok: false }; // Has fee(), so it's V3 not V4
-
-    // Try direct tickSpacing read first
-    const tickSpacingRead = await tryRead(client, pool, IHybraCLPoolV4, 'tickSpacing');
-    let tickSpacing: number | undefined;
-    let via: 'directSpacing' | 'factorySearch' | undefined;
-
-    if (tickSpacingRead.ok) {
-      tickSpacing = Number(tickSpacingRead.result);
-      via = 'directSpacing';
-    } else {
-      // Factory search fallback - read token0/token1 first
+    // Step 1: Factory-first classification
+    let factoryRead = await tryRead(client, pool, IHybraCLPool, 'factory');
+    if (!factoryRead.ok) {
+      factoryRead = await tryRead(client, pool, IHybraCLPoolV4, 'factory');
+    }
+    
+    let isV4Factory = false;
+    let isV3Factory = false;
+    
+    if (factoryRead.ok) {
+      const factoryAddr = (factoryRead.result as string).toLowerCase();
+      isV4Factory = factoryAddr === HYBRA_V4_FACTORY.toLowerCase();
+      isV3Factory = factoryAddr === HYBRA_V3_FACTORY.toLowerCase();
+      
+      // If factory matches V4, classify as V4 (tickSpacing variant)
+      if (isV4Factory) {
+        // Step 2: Confirm with tickSpacing() read (no slot0 needed)
+        let tickSpacingRead = await tryRead(client, pool, IHybraCLPool, 'tickSpacing');
+        if (!tickSpacingRead.ok) {
+          tickSpacingRead = await tryRead(client, pool, IHybraCLPoolV4, 'tickSpacing');
+        }
+        
+        let tickSpacing: number | undefined;
+        let via: 'directSpacing' | 'factorySearch' | 'factoryMatch' = 'factoryMatch';
+        
+        if (tickSpacingRead.ok) {
+          tickSpacing = Number(tickSpacingRead.result);
+          via = 'directSpacing';
+        } else {
+          // Factory confirmed V4, but tickSpacing() failed - use factory lookup
+          let token0Read = await tryRead(client, pool, IHybraCLPool, 'token0');
+          let token1Read = await tryRead(client, pool, IHybraCLPool, 'token1');
+          if (!token0Read.ok || !token1Read.ok) {
+            token0Read = await tryRead(client, pool, IHybraCLPoolV4, 'token0');
+            token1Read = await tryRead(client, pool, IHybraCLPoolV4, 'token1');
+          }
+          
+          if (token0Read.ok && token1Read.ok) {
+            const token0 = token0Read.result as Address;
+            const token1 = token1Read.result as Address;
+            tickSpacing = await getTickSpacing(client as any, pool, HYBRA_V4_FACTORY, token0, token1);
+            if (tickSpacing === undefined) {
+              tickSpacing = await getTickSpacing(client as any, pool, HYBRA_V4_FACTORY, token1, token0);
+            }
+            if (tickSpacing !== undefined) {
+              via = 'factorySearch';
+            }
+          }
+        }
+        
+        if (tickSpacing === undefined) {
+          // Factory says V4 but can't get tickSpacing - still classify as V4
+          tickSpacing = 50; // Default, will be discovered during execution
+        }
+        
+        // Read final pool state
+        let token0Read = await tryRead(client, pool, IHybraCLPool, 'token0');
+        let token1Read = await tryRead(client, pool, IHybraCLPool, 'token1');
+        let liqRead = await tryRead(client, pool, IHybraCLPool, 'liquidity');
+        
+        if (!token0Read.ok || !token1Read.ok || !liqRead.ok) {
+          token0Read = await tryRead(client, pool, IHybraCLPoolV4, 'token0');
+          token1Read = await tryRead(client, pool, IHybraCLPoolV4, 'token1');
+          liqRead = await tryRead(client, pool, IHybraCLPoolV4, 'liquidity');
+        }
+        
+        if (!token0Read.ok || !token1Read.ok || !liqRead.ok) {
+          return { ok: false };
+        }
+        
+        const token0 = token0Read.result as Address;
+        const token1 = token1Read.result as Address;
+        const liq = liqRead.result as bigint;
+        
+        return {
+          ok: true,
+          token0,
+          token1,
+          tickSpacing,
+          variant: 'tickSpacing' as const,
+          liquidityOK: liq > 0n
+        };
+      }
+      
+      // If factory matches V3, this is not V4
+      if (isV3Factory) {
+        return { ok: false };
+      }
+    }
+    
+    // Step 3: Factory() was unreadable - fall back to factory lookup
+    // Read token0/token1 first
+    let token0Read = await tryRead(client, pool, IHybraCLPool, 'token0');
+    let token1Read = await tryRead(client, pool, IHybraCLPool, 'token1');
+    if (!token0Read.ok || !token1Read.ok) {
+      token0Read = await tryRead(client, pool, IHybraCLPoolV4, 'token0');
+      token1Read = await tryRead(client, pool, IHybraCLPoolV4, 'token1');
+    }
+    
+    if (!token0Read.ok || !token1Read.ok) {
+      return { ok: false };
+    }
+    
+    const token0 = token0Read.result as Address;
+    const token1 = token1Read.result as Address;
+    
+    // Try V4 factory lookup with whitelist
+    const v4Spacings = [50, 60, 25, 10, 1, 100, 200, 150];
+    for (const spacing of v4Spacings) {
       await rl();
       try {
-        const [token0, token1] = await Promise.all([
-          client.readContract({ address: pool, abi: IHybraCLPoolV4, functionName: 'token0', args: [] }),
-          client.readContract({ address: pool, abi: IHybraCLPoolV4, functionName: 'token1', args: [] })
-        ]);
+        const poolAddr = await client.readContract({
+          address: HYBRA_V4_FACTORY,
+          abi: IHybraCLFactoryV4,
+          functionName: 'getPool',
+          args: [token0, token1, spacing]
+        }) as Address;
         done();
-
-        // Try factory search with both token orders
-        tickSpacing = await getTickSpacing(client as any, pool, HYBRA_V4_FACTORY, token0 as Address, token1 as Address);
-        if (tickSpacing === undefined) {
-          // Try reverse order
-          tickSpacing = await getTickSpacing(client as any, pool, HYBRA_V4_FACTORY, token1 as Address, token0 as Address);
-        }
-        if (tickSpacing !== undefined) {
-          via = 'factorySearch';
+        if (poolAddr.toLowerCase() === pool.toLowerCase()) {
+          // Found match - read tickSpacing and final state
+          let tickSpacingRead = await tryRead(client, pool, IHybraCLPool, 'tickSpacing');
+          if (!tickSpacingRead.ok) {
+            tickSpacingRead = await tryRead(client, pool, IHybraCLPoolV4, 'tickSpacing');
+          }
+          const tickSpacing = tickSpacingRead.ok ? Number(tickSpacingRead.result) : spacing;
+          
+          let liqRead = await tryRead(client, pool, IHybraCLPool, 'liquidity');
+          if (!liqRead.ok) {
+            liqRead = await tryRead(client, pool, IHybraCLPoolV4, 'liquidity');
+          }
+          
+          if (!liqRead.ok) {
+            return { ok: false };
+          }
+          
+          return {
+            ok: true,
+            token0,
+            token1,
+            tickSpacing,
+            variant: 'tickSpacing' as const,
+            liquidityOK: (liqRead.result as bigint) > 0n
+          };
         }
       } catch {
         done();
       }
     }
-
-    if (tickSpacing === undefined) return { ok: false };
-
-    // Read final pool state
-    await rl();
-    try {
-      const [token0, token1, liq] = await Promise.all([
-        client.readContract({ address: pool, abi: IHybraCLPoolV4, functionName: 'token0', args: [] }),
-        client.readContract({ address: pool, abi: IHybraCLPoolV4, functionName: 'token1', args: [] }),
-        client.readContract({ address: pool, abi: IHybraCLPoolV4, functionName: 'liquidity', args: [] }),
-      ]);
-      done();
-
-      // Log classification method (can be removed in production)
-      if (typeof console !== 'undefined' && console.debug) {
-        console.debug(`V4 pool classified via ${via}, tickSpacing=${tickSpacing}`);
+    
+    // Try reverse token order
+    for (const spacing of v4Spacings) {
+      await rl();
+      try {
+        const poolAddr = await client.readContract({
+          address: HYBRA_V4_FACTORY,
+          abi: IHybraCLFactoryV4,
+          functionName: 'getPool',
+          args: [token1, token0, spacing]
+        }) as Address;
+        done();
+        if (poolAddr.toLowerCase() === pool.toLowerCase()) {
+          let tickSpacingRead = await tryRead(client, pool, IHybraCLPool, 'tickSpacing');
+          if (!tickSpacingRead.ok) {
+            tickSpacingRead = await tryRead(client, pool, IHybraCLPoolV4, 'tickSpacing');
+          }
+          const tickSpacing = tickSpacingRead.ok ? Number(tickSpacingRead.result) : spacing;
+          
+          let liqRead = await tryRead(client, pool, IHybraCLPool, 'liquidity');
+          if (!liqRead.ok) {
+            liqRead = await tryRead(client, pool, IHybraCLPoolV4, 'liquidity');
+          }
+          
+          if (!liqRead.ok) {
+            return { ok: false };
+          }
+          
+          return {
+            ok: true,
+            token0,
+            token1,
+            tickSpacing,
+            variant: 'tickSpacing' as const,
+            liquidityOK: (liqRead.result as bigint) > 0n
+          };
+        }
+      } catch {
+        done();
       }
-
-      return { 
-        ok: true, 
-        token0: token0 as Address, 
-        token1: token1 as Address, 
-        tickSpacing,
-        variant: 'tickSpacing' as const,
-        liquidityOK: (liq as bigint) > 0n 
-      };
-    } catch {
-      done();
-      return { ok: false };
     }
+    
+    return { ok: false };
   } catch {
     return { ok: false };
   }

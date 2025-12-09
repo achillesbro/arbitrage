@@ -1,5 +1,6 @@
 import { encodeFunctionData, type PublicClient } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap, Address } from '../types.js';
+import IHybraCLPool from '../../abi/IHybraCLPool.json';
 import IHybraCLPoolV4 from '../../abi/IHybraCLPoolV4.json';
 import IHybraQuoterV4 from '../../abi/IHybraQuoterV4.json';
 import IHybraSwapRouterV4 from '../../abi/IHybraSwapRouterV4.json';
@@ -41,17 +42,28 @@ export function makeUniV3TickSpacingAdapter(clients: Clients, cfg: { router?: st
       let tickSpacing: number | undefined = p.tickSpacing;
       if (tickSpacing === undefined) {
         // Get token0/token1 for factory search
+        // Try Hybra-specific ABI first, then fall back to V4 ABI
         let token0: Address | undefined;
         let token1: Address | undefined;
         try {
           const [t0, t1] = await Promise.all([
-            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
-            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token1', args: [] })
           ]);
           token0 = t0 as Address;
           token1 = t1 as Address;
         } catch {
-          // tokens undefined, will try direct read only
+          // Fall back to V4 ABI
+          try {
+            const [t0, t1] = await Promise.all([
+              publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
+              publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+            ]);
+            token0 = t0 as Address;
+            token1 = t1 as Address;
+          } catch {
+            // tokens undefined, will try direct read only
+          }
         }
 
         tickSpacing = await getTickSpacing(publicClient as any, p.poolAddress, factory, token0, token1);
@@ -95,15 +107,28 @@ export function makeUniV3TickSpacingAdapter(clients: Clients, cfg: { router?: st
         }
 
         // Use sequential reads to avoid multicall issues
-        const [slot0, token0, token1] = await Promise.all([
-          publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'slot0', args: [] }),
-          publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
-          publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
-        ]);
+        // Try Hybra-specific 6-field slot0 first, then fall back to generic 7-field
+        let slot0: any;
+        let token0Addr: string;
+        let token1Addr: string;
+        try {
+          [slot0, token0Addr, token1Addr] = await Promise.all([
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'slot0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token1', args: [] })
+          ]) as [any, string, string];
+        } catch {
+          // Fall back to V4 ABI (7-field slot0)
+          [slot0, token0Addr, token1Addr] = await Promise.all([
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'slot0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+          ]) as [any, string, string];
+        }
 
         const slot0Data = slot0 as any;
-        const token0Addr = token0 as string;
-        const token1Addr = token1 as string;
+        token0Addr = token0Addr as string;
+        token1Addr = token1Addr as string;
 
         const sqrt = slot0Data[0] as bigint;
         const zeroForOne = p.tokenIn.toLowerCase() === token0Addr.toLowerCase();
@@ -143,17 +168,28 @@ export function makeUniV3TickSpacingAdapter(clients: Clients, cfg: { router?: st
       let tickSpacing: number | undefined = p.tickSpacing;
       if (tickSpacing === undefined) {
         // Get token0/token1 for factory search
+        // Try Hybra-specific ABI first, then fall back to V4 ABI
         let token0: Address | undefined;
         let token1: Address | undefined;
         try {
           const [t0, t1] = await Promise.all([
-            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
-            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token1', args: [] })
           ]);
           token0 = t0 as Address;
           token1 = t1 as Address;
         } catch {
-          // tokens undefined, will skip factory search
+          // Fall back to V4 ABI
+          try {
+            const [t0, t1] = await Promise.all([
+              publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
+              publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+            ]);
+            token0 = t0 as Address;
+            token1 = t1 as Address;
+          } catch {
+            // tokens undefined, will skip factory search
+          }
         }
 
         tickSpacing = await getTickSpacing(publicClient, p.poolAddress, factory, token0, token1);

@@ -4,6 +4,7 @@ import IUniswapV3QuoterV2 from '../../abi/IUniswapV3QuoterV2.json';
 import IUniswapV3Quoter from '../../abi/IUniswapV3Quoter.json';
 import IUniswapV3SwapRouter from '../../abi/IUniswapV3SwapRouter.json';
 import IUniswapV3Pool from '../../abi/IUniswapV3Pool.json';
+import IHybraCLPool from '../../abi/IHybraCLPool.json';
 import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO, ENABLE_V3_SPOT_FALLBACK } from '../policy.js';
 import { mc } from '../io.js';
 
@@ -214,14 +215,39 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
       // Spot fallback - use sequential reads to avoid multicall issues
       if (ENABLE_V3_SPOT_FALLBACK && p.poolAddress) {
         try {
-          const [slot0, token0, token1] = await Promise.all([
-            publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'slot0', args: [] }),
-            publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token0', args: [] }),
-            publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token1', args: [] })
-          ]);
+          // For Hybra pools, try 6-field slot0 first, then fall back to 7-field
+          const isHybra = profile.key === 'hybra_cl_v3';
+          let slot0: any;
+          let token0: string;
+          let token1: string;
+          
+          if (isHybra) {
+            try {
+              // Try Hybra-specific 6-field slot0 first
+              [slot0, token0, token1] = await Promise.all([
+                publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'slot0', args: [] }),
+                publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token0', args: [] }),
+                publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPool as any, functionName: 'token1', args: [] })
+              ]) as [any, string, string];
+            } catch {
+              // Fall back to generic 7-field slot0
+              [slot0, token0, token1] = await Promise.all([
+                publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'slot0', args: [] }),
+                publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token0', args: [] }),
+                publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token1', args: [] })
+              ]) as [any, string, string];
+            }
+          } else {
+            // Standard V3 pools use 7-field slot0
+            [slot0, token0, token1] = await Promise.all([
+              publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'slot0', args: [] }),
+              publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token0', args: [] }),
+              publicClient.readContract({ address: p.poolAddress, abi: IUniswapV3Pool as any, functionName: 'token1', args: [] })
+            ]) as [any, string, string];
+          }
 
           const sqrt = (slot0 as any)[0] as bigint;
-          const zeroForOne = p.tokenIn.toLowerCase() === ((token0 as string).toLowerCase());
+          const zeroForOne = p.tokenIn.toLowerCase() === (token0.toLowerCase());
 
           const Q96 = 2n ** 96n;
           const priceX128 = sqrt * sqrt;
