@@ -1,5 +1,4 @@
-// Algebra execution disabled for now (quote-only)
-export const EXECUTION_ALLOWED_FAMILIES = new Set(['univ2', 'univ3', 'univ2_solidly']);
+export const EXECUTION_ALLOWED_FAMILIES = new Set(['univ2', 'univ3', 'univ2_solidly', 'algebra']);
 
 // minOut policy
 export const MINOUT_REQUIRE_NONZERO = true;

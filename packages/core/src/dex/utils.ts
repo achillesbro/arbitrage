@@ -51,7 +51,8 @@ export function adapterFromProfile(profile: RouterProfile, clients: Clients): De
         router: profile.router,
         quoter: quoterPreferred,
         factory: profile.factory,
-        quoterLegacy
+        quoterLegacy,
+        profile
       });
     }
     default:

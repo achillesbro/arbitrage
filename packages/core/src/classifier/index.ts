@@ -95,6 +95,23 @@ export async function classifyPool(pool: Address, opts: ClassifyOpts): Promise<P
     }
   }
 
+  // Algebra check (before V3 checks to avoid misclassification)
+  // Algebra pools have globalState() which is unique, but V3 checks might match first
+  const alg = await tryAlgebra(client, pool);
+  if (alg.ok) {
+    const traits: PoolTraits = {
+      pool,
+      family: 'algebra',
+      token0: alg.token0!,
+      token1: alg.token1!,
+      liquidityOK: alg.liquidityOK!,
+      src: 'onchain',
+      ts: Date.now()
+    };
+    saveTraits(traits);
+    return traits;
+  }
+
   // Fast path: check codehash fingerprints first
   if (POOL_CODEHASH.hybra_v4) {
     const hash = await codehash(client as any, pool);
@@ -187,22 +204,6 @@ export async function classifyPool(pool: Address, opts: ClassifyOpts): Promise<P
       tickSpacing: v3Tick.tickSpacing,
       variant: v3Tick.variant,
       liquidityOK: v3Tick.liquidityOK!,
-      src: 'onchain',
-      ts: Date.now()
-    };
-    saveTraits(traits);
-    return traits;
-  }
-
-  // Then Algebra
-  const alg = await tryAlgebra(client, pool);
-  if (alg.ok) {
-    const traits: PoolTraits = {
-      pool,
-      family: 'algebra',
-      token0: alg.token0!,
-      token1: alg.token1!,
-      liquidityOK: alg.liquidityOK!,
       src: 'onchain',
       ts: Date.now()
     };

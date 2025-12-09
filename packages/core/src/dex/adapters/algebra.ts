@@ -2,7 +2,6 @@ import { encodeFunctionData, type PublicClient } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap, Address } from '../types.js';
 import IAlgebraRouter from '../../abi/IAlgebraRouter.json';
 import { readPoolState, algebraSpotOut } from '../algebraSpot.js';
-import { EXECUTION_ALLOWED_FAMILIES } from '../policy.js';
 
 interface Clients {
   publicClient: PublicClient;
@@ -13,10 +12,14 @@ interface AlgebraConfig {
   quoter?: Address;
   factory?: Address;
   quoterLegacy?: Address;
+  profile?: RouterProfile;
 }
 
-// Algebra adapter: quote-only via on-chain spot quotes
-// Execution is disabled (quote-only mode)
+const DEPLOYER_ZERO = '0x0000000000000000000000000000000000000000' as const;
+
+function resolveDeployer(profile?: RouterProfile): `0x${string}` {
+  return (profile?.meta?.algebraDeployer ?? DEPLOYER_ZERO) as `0x${string}`;
+}
 
 export function makeAlgebraAdapter(clients: Clients, cfg: AlgebraConfig): DexAdapter {
   const { publicClient } = clients;
@@ -52,23 +55,13 @@ export function makeAlgebraAdapter(clients: Clients, cfg: AlgebraConfig): DexAda
       };
     },
     async encodeSwap(p: EncodeParamsSingle): Promise<EncodedSwap> {
-      // Guard execution - Algebra is quote-only
-      if (!EXECUTION_ALLOWED_FAMILIES.has('algebra')) {
-        throw new Error('Execution disabled for Algebra (quote-only mode)');
+      if (p.amountOutMinimum === 0n) {
+        throw new Error('algebra/minOut_zero_not_allowed');
       }
 
-      // If execution is enabled in the future, resolve deployer and encode
-      let deployer: Address;
-      try {
-        deployer = await publicClient.readContract({
-          address: cfg.router,
-          abi: IAlgebraRouter as any,
-          functionName: 'poolDeployer',
-          args: []
-        }) as Address;
-      } catch (e) {
-        throw new Error(`Failed to resolve deployer from router ${cfg.router}: ${e instanceof Error ? e.message : String(e)}`);
-      }
+      const deployer = resolveDeployer(cfg.profile);
+
+      const deadline = p.deadline ?? BigInt(Math.floor(Date.now() / 1000) + 60);
 
       const data = encodeFunctionData({
         abi: IAlgebraRouter,
@@ -78,7 +71,7 @@ export function makeAlgebraAdapter(clients: Clients, cfg: AlgebraConfig): DexAda
           tokenOut: p.tokenOut,
           deployer,
           recipient: p.recipient,
-          deadline: p.deadline,
+          deadline,
           amountIn: p.amountIn,
           amountOutMinimum: p.amountOutMinimum,
           limitSqrtPrice: p.sqrtPriceLimitX96 ?? 0n

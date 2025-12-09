@@ -451,21 +451,57 @@ export async function tryAlgebra(client: PublicClient, pool: Address) {
   try {
     // Require globalState to succeed - this is unique to Algebra pools
     // V2 pools have token0/token1 but NOT globalState
-    const [token0, token1, gs, liq] = await Promise.all([
-      client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token0', args: [] }),
-      client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token1', args: [] }),
-      client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'globalState', args: [] }),
-      client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'liquidity', args: [] }).catch(() => 0n),
-    ]);
+    // Try token0/token1 first to fail fast if not an Algebra pool
+    const token0 = await client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token0', args: [] }).catch(() => null);
+    const token1 = token0 ? await client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'token1', args: [] }).catch(() => null) : null;
+    
+    if (!token0 || !token1) {
+      done();
+      return { ok: false };
+    }
+    
+    // globalState is the key differentiator - must succeed
+    // Use call() instead of readContract() to avoid tuple decoding issues (same as readPoolState)
+    const { encodeFunctionData } = await import('viem');
+    const gsAbi = [{
+      type: 'function',
+      name: 'globalState',
+      stateMutability: 'view',
+      inputs: [],
+      outputs: [
+        { type: 'uint160' }, // price
+        { type: 'int24' },   // tick
+        { type: 'uint16' },  // fee
+        { type: 'uint16' },  // timepointIndex
+        { type: 'uint8' },   // communityFeeToken0
+        { type: 'uint8' },   // communityFeeToken1
+        { type: 'bool' }     // unlocked
+      ]
+    }] as const;
+    
+    const calldata = encodeFunctionData({
+      abi: gsAbi,
+      functionName: 'globalState',
+      args: []
+    });
+    
+    const result = await client.call({
+      to: pool,
+      data: calldata
+    }).catch(() => null);
+    
+    const liq = await client.readContract({ address: pool, abi: IAlgebraPool, functionName: 'liquidity', args: [] }).catch(() => 0n);
+    
     done();
+    
     // globalState must succeed for Algebra classification
-    if (!gs) {
+    if (!result || !result.data || result.data === '0x') {
       return { ok: false };
     }
     return { ok: true, token0: token0 as Address, token1: token1 as Address, liquidityOK: (liq as bigint) > 0n };
-  } catch {
+  } catch (e) {
     done();
-    // If globalState fails, it's not an Algebra pool
+    // If any read fails, it's not an Algebra pool
     return { ok: false };
   }
 }

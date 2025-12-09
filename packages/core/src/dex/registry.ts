@@ -27,6 +27,7 @@ export const ROUTER_PROFILES: RouterProfile[] = [
       quoterPreferred: '0xc58874216AFe47779ADED27B8AAd77E8Bd6eBEBb',
       quoterLegacy: '0x3aA96eDb755C44F3E50C5408a36abb52f28326Ba',
       spender: '0x4e73E421480a7E0C24fB3c11019254edE194f736',
+      algebraDeployer: '0x0000000000000000000000000000000000000000',
       chainId: 999
     }
   },

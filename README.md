@@ -163,7 +163,7 @@ The system supports multiple DEX families with automatic classification:
 - **Solidly** (`univ2_solidly`) - ve(3,3) protocol with stable/volatile pairs
   - Hybra Solidly
   - Generic Solidly Router
-- **Algebra** (`algebra`) - Algebra protocol (quote-only for now)
+- **Algebra** (`algebra`) - Algebra protocol
   - Kittenswap
   - Generic Algebra Router
 
@@ -173,7 +173,7 @@ The system supports multiple DEX families with automatic classification:
 |-----|------|--------|-----------|-------|
 | `hyperswap_v3` | HyperSwap V3 | univ3 (fee-tiered) | ✅ | Standard UniV3 interface |
 | `hyperswap_v2` | HyperSwap V2 | univ2 | ✅ | Multicall-enabled execution |
-| `kittenswap_algebra` | Kittenswap | algebra | ❌ | Quote-only |
+| `kittenswap_algebra` | Kittenswap | algebra | ✅ | deployer = address(0), exactInputSingle with limitSqrtPrice=0 |
 | `hybra_solidly` | Hybra Solidly | univ2_solidly | ✅ | ve(3,3) protocol |
 | `hybra_cl_v3` | Hybra CL V3 | univ3 (fee-tiered) | ✅ | UniV3-like interface |
 | `hybra_cl_v4` | Hybra CL V4 | univ3 (tick-spacing) | ✅ | Tick-spacing based |
@@ -254,7 +254,9 @@ Each DEX family has an adapter that provides:
 - Router: `0x4e73E421480a7E0C24fB3c11019254edE194f736`
 - Quoter (preferred): `0xc58874216AFe47779ADED27B8AAd77E8Bd6eBEBb`
 - Quoter (legacy): `0x3aA96eDb755C44F3E50C5408a36abb52f28326Ba`
-- Execution: Disabled (quote-only)
+- Execution: ✅ Enabled
+- Deployer: `0x0000000000000000000000000000000000000000` (address(0))
+- Quote method: Spot-based (on-chain pool state)
 
 #### Hybra Finance
 

@@ -173,7 +173,11 @@ async function main() {
     if (profileFamily === 'algebra') {
       console.log('Algebra quote (spot-only):', quote.amountOut.toString());
       console.log('minOut:', minOut.toString());
-      console.log('(Algebra execution disabled - quote-only mode)');
+      const label = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
+      if (label.includes('Kittenswap') || profileKey === 'kittenswap_algebra') {
+        const deployer = profile.meta?.algebraDeployer ?? '0x0000000000000000000000000000000000000000';
+        console.log('[ALGB] deployer used:', deployer);
+      }
     } else {
       console.log('quote:', quote.amountOut.toString(), `[method: ${method}]`);
       console.log('minOut:', minOut.toString());
@@ -216,7 +220,7 @@ async function main() {
 
   // Only encode swap if we have an account (PK provided) AND profile family allows execution
   // Use profile.family instead of traits.family to respect DEX_KEY choice
-  const execDisabled = profileFamily === 'algebra' || profile.meta?.execEnabled === false;
+  const execDisabled = profile.meta?.execEnabled === false;
   if (account && walletClient && !execDisabled) {
     try {
       // Refuse execution if minOut is 0
@@ -506,9 +510,7 @@ async function main() {
       console.log('(PK not provided - skipping encode/execute)');
     }
   } else if (execDisabled) {
-    if (profileFamily === 'algebra') {
-      console.log('(Algebra execution disabled - quote-only mode)');
-    } else if (profile.meta?.execEnabled === false) {
+    if (profile.meta?.execEnabled === false) {
       console.log('(Execution disabled for this DEX variant - quote-only mode)');
     }
   }
