@@ -5,6 +5,7 @@
   "main": "dist/index.js",
   "scripts": { "build": "tsc -p tsconfig.json" },
   "dependencies": {
+    "@arb/hypercore": "workspace:*",
     "viem": "2.39.3",
     "zod": "3.23.8"
   },

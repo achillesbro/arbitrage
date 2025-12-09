@@ -133,6 +133,8 @@ The system supports multiple DEX families with automatic classification:
 |-----|------|--------|-----------|-------|
 | `hyperswap_v3` | HyperSwap V3 | univ3 (fee-tiered) | ✅ | Standard UniV3 interface |
 | `hyperswap_v2` | HyperSwap V2 | univ2 | ✅ | Multicall-enabled execution |
+| `ultrasolid_v3` | UltraSolid V3 | univ3 (fee-tiered) | ✅ | SwapRouter variant |
+| `ultrasolid_v2` | UltraSolid V2 | univ2 | ✅ | Direct Router02 (no multicall) |
 | `kittenswap_algebra` | Kittenswap | algebra | ✅ | deployer = address(0), exactInputSingle with limitSqrtPrice=0 |
 | `hybra_solidly` | Hybra Solidly | univ2_solidly | ✅ | ve(3,3) protocol |
 | `hybra_cl_v3` | Hybra CL V3 | univ3 (fee-tiered) | ✅ | UniV3-like interface |
@@ -342,6 +344,8 @@ const result = await orders.placeLimitIOC({
 - `DEX_KEY` - DEX profile key (default: `hyperswap_v2`)
   - `hyperswap_v3` - HyperSwap V3 (fee-tiered)
   - `hyperswap_v2` - HyperSwap V2
+  - `ultrasolid_v3` - UltraSolid V3 (fee-tiered)
+  - `ultrasolid_v2` - UltraSolid V2
   - `kittenswap_algebra` - Kittenswap (Algebra)
   - `hybra_solidly` - Hybra Solidly (ve(3,3))
   - `hybra_cl_v3` - Hybra CL V3 (fee-tiered, UniV3-like)
@@ -388,6 +392,26 @@ const result = await orders.placeLimitIOC({
 - Router (quoting): `0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A`
 - Router (execution): `0x6d99e7f6747af2cdbb5164b6dd50e40d4fde1e77` (multicall-enabled)
 - Multicall: `0x4a6907aE3c5bbcC54829Fe64BA29dDb1A59C8E98`
+
+### UltraSolid
+
+Two DEX surfaces are supported:
+
+1. **UltraSolid V3** (`ultrasolid_v3`)
+   - Factory: `0xD883a0B7889475d362CEA8fDf588266a3da554A1`
+   - Router: `0xA09C58F1EDdDEB568A1ed034a6901Ff2564Cf6E6`
+   - QuoterV2: `0xb1F334c91d9fDF2AEced703463B68Ff6947821A0`
+   - QuoterV1: `0x9893B28F3B49dcC076B036E587b7B2C1FB0BaB92`
+   - Router variant: `swaprouter_tuple`
+   - Fee-tiered pools (standard UniV3 interface)
+   - Universal Router: `0x3ccD48e52E282ca04cEE7522c45af8587A2726c6`
+   - Multicall: `0xADCD728C2e4663c40F3764E25624CDB1372d9190`
+
+2. **UltraSolid V2** (`ultrasolid_v2`)
+   - Factory: `0x2658665492d0394E86d50d55050453127A28C09b`
+   - Router: `0xaF9C7c48e8489F640c6694037bA24846a1fEC60e`
+   - Direct Router02 (no multicall wrapper)
+   - Gauge Factory: `0x29d06750F3AD1fd0E3bCff43C8Ce64e763F31519`
 
 ### Kittenswap (Algebra)
 - Factory: `0x5f95E92c338e6453111Fc55ee66D4AafccE661A7`

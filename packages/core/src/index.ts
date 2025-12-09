@@ -5,6 +5,7 @@ export * from "./encodingV3.js";
 export * from "./client.js";
 export * from "./quoter.js";
 export * from "./poolChecks.js";
+export * from "./hypercoreAdapter.js";
 // Dex module exports (new system) - using explicit exports to avoid naming conflicts
 export type {
   DexFamily,
@@ -19,10 +20,13 @@ export type {
   DexAdapter
 } from "./dex/types.js";
 export { getProfileByKey, ROUTER_PROFILES } from "./dex/registry.js";
-export { applySlippage as applySlippageDex, RISK } from "./dex/policy.js";
+export { getLockedProfile, setLockedProfile, clearProfileLock } from "./dex/profileLock.js";
+export { applySlippage as applySlippageDex, RISK, DEFAULT_DEADLINE_SEC, DEFAULT_SLIPPAGE_BPS, applySlippageOut } from "./dex/policy.js";
 export { adapterFromProfile, getExecutionAdapter } from "./dex/utils.js";
+export { makeEvmAdapter } from "./dex/adapterFactory.js";
 export { makeURStrategy } from "./dex/ur/strategy.js";
 export type { URExecPlan, URStrategy } from "./dex/ur/types.js";
+export type { SwapSide, SwapPlan, SwapQuote, SwapResult, IEvmSwapAdapter } from "./types.js";
 // Classifier module exports
 export type { Family, PoolTraits } from "./classifier/types.js";
 export { classifyPool } from "./classifier/index.js";

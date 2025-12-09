@@ -5,10 +5,12 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "canary": "tsx src/canary-v3.ts"
+    "canary": "tsx src/canary-v3.ts",
+    "core:canary": "tsx src/core-canary.ts"
   },
   "dependencies": {
     "@amm-arb-bot/core": "workspace:*",
+    "@arb/hypercore": "workspace:*",
     "viem": "2.39.3",
     "tsx": "4.19.1",
     "dotenv": "16.4.5"

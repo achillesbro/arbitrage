@@ -4,14 +4,14 @@ let inflight = 0;
 let last = 0;
 const now = () => Date.now();
 
-export async function rl() {
+export async function rl(label?: string) {
   while (inflight >= MAX_INFLIGHT_READS) await new Promise(r => setTimeout(r, 10));
   const dt = now() - last;
   if (dt < MIN_BATCH_DELAY_MS) await new Promise(r => setTimeout(r, MIN_BATCH_DELAY_MS - dt));
   inflight++;
 }
 
-export function done() {
+export function done(label?: string) {
   inflight = Math.max(0, inflight - 1);
   last = now();
 }

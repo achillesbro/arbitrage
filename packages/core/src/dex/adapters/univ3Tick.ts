@@ -1,15 +1,20 @@
-import { encodeFunctionData, type PublicClient } from 'viem';
+import { encodeFunctionData, type PublicClient, type WalletClient } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap, Address } from '../types.js';
+import type { SwapPlan, SwapQuote, SwapResult, IEvmSwapAdapter } from '../../types.js';
 import IHybraCLPool from '../../abi/IHybraCLPool.json';
 import IHybraCLPoolV4 from '../../abi/IHybraCLPoolV4.json';
 import IHybraQuoterV4 from '../../abi/IHybraQuoterV4.json';
 import IHybraSwapRouterV4 from '../../abi/IHybraSwapRouterV4.json';
 import { getTickSpacing } from '../tickSpacing.js';
-import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO, ENABLE_V4_SPOT_FALLBACK } from '../policy.js';
-import { mc } from '../io.js';
+import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO, ENABLE_V4_SPOT_FALLBACK, DEFAULT_DEADLINE_SEC, DEFAULT_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS, MAX_QUOTE_AGE_SECONDS, ENFORCE_NONZERO_MINOUT, applySlippageOut } from '../policy.js';
+import { ensureApproval, trySimulate } from '../../evm/helpers.js';
+import { classifyPool } from '../../classifier/index.js';
+import { mc, rl, done } from '../io.js';
+import { validateUniV3TickFactory } from '../factoryGuard.js';
 
 interface Clients {
   publicClient: PublicClient;
+  walletClient?: WalletClient;
 }
 
 function requireMinOut(x: bigint) {
@@ -206,6 +211,10 @@ export function makeUniV3TickSpacingAdapter(clients: Clients, cfg: { router?: st
         amountOutMinimum = typeof minOutSpotValue === 'bigint' ? minOutSpotValue : BigInt(String(minOutSpotValue));
       }
 
+      // Universal non-zero minOut enforcement
+      if (amountOutMinimum <= 0n) {
+        throw new Error('minOut_zero_forbidden');
+      }
       requireMinOut(amountOutMinimum);
 
       const data = encodeFunctionData({
@@ -224,6 +233,223 @@ export function makeUniV3TickSpacingAdapter(clients: Clients, cfg: { router?: st
       });
 
       return { to: router, data, value: 0n };
+    }
+  };
+}
+
+// New unified adapter interface implementation
+export function makeUniV3TickEvmAdapter(clients: { publicClient: PublicClient; walletClient: WalletClient }, cfg: { router?: string; quoter?: string; execEnabled?: boolean; factory?: string }, rpc: string): IEvmSwapAdapter {
+  const { publicClient, walletClient } = clients;
+  const dexAdapter = makeUniV3TickSpacingAdapter(clients, cfg);
+  const router = cfg.router as Address | undefined;
+
+  return {
+    async classify(pool: `0x${string}`) {
+      try {
+        const traits = await classifyPool(pool, { rpc, preferCache: true });
+        return { ok: true, traits };
+      } catch (e) {
+        return { ok: false };
+      }
+    },
+
+    async planAndQuote(plan: SwapPlan) {
+      if (!plan.pool) {
+        throw new Error('poolAddress required for tick-spacing quotes');
+      }
+
+      const profileKey = plan.familyKey;
+      const quoteStartTime = Date.now();
+
+      // Discover tickSpacing if not provided
+      let tickSpacing = plan.tickSpacing;
+      if (tickSpacing === undefined) {
+        await rl('tickSpacing.discover');
+        try {
+          tickSpacing = await getTickSpacing(publicClient, plan.pool, cfg.factory as Address | undefined, undefined, undefined);
+          done();
+        } catch (e) {
+          done();
+          throw e;
+        }
+      }
+
+      if (tickSpacing === undefined) {
+        throw new Error('Cannot determine tickSpacing for pool');
+      }
+
+      // Factory validation
+      if (cfg.factory) {
+        await rl();
+        let token0: Address, token1: Address;
+        try {
+          [token0, token1] = await Promise.all([
+            publicClient.readContract({ address: plan.pool, abi: IHybraCLPool as any, functionName: 'token0', args: [] }).catch(() =>
+              publicClient.readContract({ address: plan.pool, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] })
+            ),
+            publicClient.readContract({ address: plan.pool, abi: IHybraCLPool as any, functionName: 'token1', args: [] }).catch(() =>
+              publicClient.readContract({ address: plan.pool, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+            )
+          ]) as [Address, Address];
+          done();
+        } catch (e) {
+          done();
+          throw e;
+        }
+
+        await validateUniV3TickFactory(publicClient, cfg.factory as Address, plan.pool, token0, token1, tickSpacing);
+      }
+
+      // Clamp slippage
+      const slippageBps = Math.min(plan.slippageBps ?? DEFAULT_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS);
+
+      // Quote
+      const quoteResult = await dexAdapter.quote({
+        tokenIn: plan.tokenIn,
+        tokenOut: plan.tokenOut,
+        amountIn: plan.amount,
+        tickSpacing,
+        poolAddress: plan.pool
+      });
+
+      // Check quote freshness
+      const quoteAge = (Date.now() - quoteStartTime) / 1000;
+      if (quoteAge > MAX_QUOTE_AGE_SECONDS) {
+        throw new Error(`quote_stale: quote age ${quoteAge.toFixed(2)}s exceeds MAX_QUOTE_AGE_SECONDS ${MAX_QUOTE_AGE_SECONDS}`);
+      }
+
+      // Compute minOut
+      let minOut: bigint;
+      let minOutSource: string;
+      if (quoteResult.aux?.minOutSpot) {
+        const minOutSpotValue = quoteResult.aux.minOutSpot;
+        minOut = typeof minOutSpotValue === 'bigint' ? minOutSpotValue : BigInt(String(minOutSpotValue));
+        minOutSource = 'spot';
+      } else {
+        minOut = applySlippageOut(quoteResult.amountOut, slippageBps);
+        minOutSource = 'quoter';
+      }
+
+      if (ENFORCE_NONZERO_MINOUT && minOut === 0n) {
+        throw new Error('minOut_zero');
+      }
+
+      // Encode transaction
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + (plan.deadlineSec ?? DEFAULT_DEADLINE_SEC));
+      const encoded = await dexAdapter.encodeSwap({
+        tokenIn: plan.tokenIn,
+        tokenOut: plan.tokenOut,
+        amountIn: plan.amount,
+        amountOutMinimum: minOut,
+        recipient: plan.recipient,
+        deadline,
+        tickSpacing,
+        poolAddress: plan.pool,
+        sqrtPriceLimitX96: 0n,
+        quote: quoteResult
+      } as EncodeParamsSingle);
+
+      const method = quoteResult.aux?.method || 'quoter_v4';
+      const quoteMethod = method === 'quoter_v4' ? 'qv4' : method === 'spot_v4' ? 'spot' : 'unknown';
+      const quote: SwapQuote = {
+        amountIn: plan.amount,
+        amountOut: quoteResult.amountOut,
+        minOut,
+        method: quoteMethod,
+        aux: { ...quoteResult.aux, quoteAge }
+      };
+
+      // Telemetry
+      const telemetry = {
+        profileKey,
+        family: 'univ3',
+        factory: cfg.factory,
+        router: router,
+        pool: plan.pool,
+        quoteMethod,
+        minOutSource,
+        feeOrTick: tickSpacing,
+        deadline: Number(deadline),
+        slippageBpsApplied: slippageBps,
+        minOut: minOut.toString(),
+        amountOutQuoted: quoteResult.amountOut.toString()
+      };
+      console.log('[TELEMETRY] planAndQuote:', JSON.stringify(telemetry, null, 2));
+
+      return {
+        quote,
+        tx: { to: encoded.to, data: encoded.data, value: encoded.value },
+        execMeta: { tickSpacing, telemetry }
+      };
+    },
+
+    async execute(planned: { quote: SwapQuote; tx: { to: `0x${string}`; data: `0x${string}`; value?: bigint }; plan: SwapPlan; execMeta?: Record<string, unknown> }) {
+      const { quote, tx, plan } = planned;
+      const profileKey = plan.familyKey;
+
+      // Router guard
+      if (!router || tx.to.toLowerCase() !== router.toLowerCase()) {
+        throw new Error(`router_mismatch: tx.to ${tx.to} != router ${router} for profile ${profileKey}`);
+      }
+
+      if (!walletClient.account) {
+        throw new Error('WalletClient has no account');
+      }
+
+      // Pre-execute telemetry
+      const preTelemetry = {
+        profileKey,
+        family: 'univ3',
+        factory: cfg.factory,
+        router: router,
+        pool: plan.pool,
+        quoteMethod: quote.method,
+        minOutSource: (planned.execMeta?.telemetry as any)?.minOutSource || 'unknown',
+        feeOrTick: (planned.execMeta as any)?.tickSpacing || 0,
+        deadline: Number(BigInt(Math.floor(Date.now() / 1000) + (plan.deadlineSec ?? DEFAULT_DEADLINE_SEC))),
+        slippageBpsApplied: (planned.execMeta?.telemetry as any)?.slippageBpsApplied || 100,
+        minOut: quote.minOut.toString(),
+        amountOutQuoted: quote.amountOut.toString()
+      };
+      console.log('[TELEMETRY] execute (pre):', JSON.stringify(preTelemetry, null, 2));
+
+      // Ensure approval
+      await ensureApproval({
+        publicClient,
+        walletClient,
+        token: plan.tokenIn,
+        owner: plan.recipient,
+        spender: tx.to,
+        amount: plan.amount
+      });
+
+      // Optional simulation (non-fatal)
+      await trySimulate({
+        publicClient,
+        to: tx.to,
+        data: tx.data,
+        account: plan.recipient,
+        value: tx.value
+      });
+
+      // Execute
+      const hash = await walletClient.sendTransaction({
+        to: tx.to,
+        data: tx.data,
+        value: tx.value ?? 0n,
+        account: walletClient.account,
+        chain: walletClient.chain
+      });
+
+      // Post-execute telemetry
+      const postTelemetry = { ...preTelemetry, txHash: hash };
+      console.log('[TELEMETRY] execute (post):', JSON.stringify(postTelemetry, null, 2));
+
+      return {
+        txHash: hash as `0x${string}`,
+        to: tx.to,
+        calldata: tx.data
+      };
     }
   };
 }

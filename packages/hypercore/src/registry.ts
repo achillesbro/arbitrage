@@ -1,0 +1,148 @@
+import { CoreHttp } from "./http.js";
+
+export interface TokenMeta {
+  id: number;
+  symbol: string;
+  decimals: number;
+  evmAddress?: `0x${string}` | null;
+}
+
+export interface PairMeta {
+  baseId: number;        // Token index in tokens array
+  quoteId: number;       // Token index in tokens array  
+  pairIndex: number;     // Index in universe array
+  assetId: number;       // Spot asset ID for orders: 10000 + pairIndex
+  baseSym: string;       // Base token symbol (e.g., "HYPE")
+  quoteSym: string;      // Quote token symbol (e.g., "USDC")
+  name: string;          // Original pair name or "@N"
+}
+
+export class TokenRegistry {
+  private byId = new Map<number, TokenMeta>();
+  private bySymbol = new Map<string, TokenMeta>();
+  private pairsBySymbol = new Map<string, PairMeta>();
+  private pairsByIndex = new Map<number, PairMeta>();
+
+  constructor(private http: CoreHttp) {}
+
+  async load(): Promise<void> {
+    // spotMetaAndAssetCtxs returns: [{tokens, universe}, [assetContexts]]
+    // Use spotMeta for basic metadata (cleaner)
+    const meta = await this.http.info<any>({ type: "spotMeta" });
+    
+    // Response: { tokens: [...], universe: [...] }
+    const pairsData = meta?.universe ?? [];
+    const tokensData = meta?.tokens ?? [];
+    
+    // Build token metadata map from tokens array
+    // Token structure: {name, szDecimals, weiDecimals, index, tokenId, isCanonical, evmContract, fullName}
+    const tokenMetadata = new Map<number, { symbol: string; decimals: number; evmAddress?: `0x${string}` | null }>();
+    for (const token of tokensData) {
+      // token.index is the token index (0, 1, 2, ...), not the tokenId
+      const index = Number(token.index ?? 0);
+      const symbol = String(token.name ?? "");
+      const decimals = Number(token.szDecimals ?? 6);
+      const evmAddr = token?.evmContract ?? null;
+      const evmAddress = evmAddr ? (evmAddr as `0x${string}`) : null;
+      if (symbol) {
+        tokenMetadata.set(index, { symbol, decimals, evmAddress });
+      }
+    }
+    
+    // Extract token info from pairs (pairs have token IDs)
+    this.byId.clear(); 
+    this.bySymbol.clear();
+    
+    // Known tokens: 0 = USDC (common quote token)
+    this.byId.set(0, { id: 0, symbol: "USDC", decimals: 6, evmAddress: null });
+    this.bySymbol.set("USDC", { id: 0, symbol: "USDC", decimals: 6, evmAddress: null });
+    
+    for (const pair of pairsData) {
+      const tokens = pair.tokens ?? [];
+      const baseId = Number(tokens[0] ?? 0);
+      const quoteId = Number(tokens[1] ?? 0);
+      const pairName = String(pair.name ?? "");
+      const pairIndex = Number(pair.index ?? pairsData.indexOf(pair));
+      
+      // Calculate spot asset ID: 10000 + pairIndex (per Asset IDs doc)
+      const assetId = 10000 + pairIndex;
+      
+      // Get token metadata for base and quote
+      const baseMeta = tokenMetadata.get(baseId);
+      const quoteMeta = tokenMetadata.get(quoteId);
+      
+      // Register tokens from metadata first
+      if (baseMeta && !this.bySymbol.has(baseMeta.symbol)) {
+        this.byId.set(baseId, { id: baseId, ...baseMeta });
+        this.bySymbol.set(baseMeta.symbol, { id: baseId, ...baseMeta });
+      }
+      if (quoteMeta && !this.bySymbol.has(quoteMeta.symbol)) {
+        this.byId.set(quoteId, { id: quoteId, ...quoteMeta });
+        this.bySymbol.set(quoteMeta.symbol, { id: quoteId, ...quoteMeta });
+      }
+      
+      // Determine base and quote symbols
+      const baseSymbol = baseMeta?.symbol ?? `Token${baseId}`;
+      const quoteSymbol = quoteMeta?.symbol ?? `Token${quoteId}`;
+      
+      // Build PairMeta
+      const pairMeta: PairMeta = {
+        baseId,
+        quoteId,
+        pairIndex,
+        assetId,
+        baseSym: baseSymbol,
+        quoteSym: quoteSymbol,
+        name: pairName || `${baseSymbol}/${quoteSymbol}`
+      };
+      
+      // Store by index
+      this.pairsByIndex.set(pairIndex, pairMeta);
+      
+      // Store by symbol pair - use explicit name if available, otherwise constructed
+      if (pairName && pairName.includes("/")) {
+        // Pair has explicit name like "PURR/USDC"
+        this.pairsBySymbol.set(pairName, pairMeta);
+      } else {
+        // Pair has "@N" name - reconstruct from token metadata
+        const constructedName = `${baseSymbol}/${quoteSymbol}`;
+        this.pairsBySymbol.set(constructedName, pairMeta);
+      }
+    }
+    
+    // Also register all tokens from metadata
+    for (const [id, meta] of tokenMetadata.entries()) {
+      if (!this.byId.has(id) && meta.symbol) {
+        this.byId.set(id, { id, ...meta });
+        this.bySymbol.set(meta.symbol, { id, ...meta });
+      }
+    }
+  }
+
+  getById(id: number) { return this.byId.get(id); }
+  getBySymbol(sym: string) { return this.bySymbol.get(sym); }
+  requireBySymbol(sym: string) {
+    const m = this.getBySymbol(sym);
+    if (!m) throw new Error(`Token not found: ${sym}`);
+    return m;
+  }
+  
+  getPairByIndex(idx: number): PairMeta | undefined {
+    return this.pairsByIndex.get(idx);
+  }
+  
+  getPairBySymbols(base: string, quote: string): PairMeta | undefined {
+    return this.pairsBySymbol.get(`${base}/${quote}`);
+  }
+  
+  requirePairBySymbols(base: string, quote: string): PairMeta {
+    const pair = this.getPairBySymbols(base, quote);
+    if (!pair) throw new Error(`Pair not found: ${base}/${quote}`);
+    return pair;
+  }
+  
+  // Legacy alias for backwards compatibility
+  getPair(baseSymbol: string, quoteSymbol: string): PairMeta | undefined {
+    return this.getPairBySymbols(baseSymbol, quoteSymbol);
+  }
+}

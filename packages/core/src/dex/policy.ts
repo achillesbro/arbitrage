@@ -30,7 +30,7 @@ export const ALGEBRA_MAX_INFLIGHT = 4;
 export const ALGEBRA_MIN_DELAY_MS = 150;
 
 // Quote TTL for dynamic-fee profiles (Ramses)
-export const MAX_QUOTE_AGE_SECONDS = 12; // Reduced from 30 for dynamic fees
+export const MAX_QUOTE_AGE_SECONDS = 10; // Hardened: 10 seconds max quote age
 
 // Legacy slippage constants (for other DEX families)
 export const RISK = {
@@ -40,4 +40,15 @@ export const RISK = {
 
 export function applySlippage(amount: bigint, bps: number = RISK.DEFAULT_SLIPPAGE_BPS): bigint {
   return (amount * BigInt(10_000 - bps)) / 10_000n;
+}
+
+// Unified EVM swap policy defaults
+export const DEFAULT_DEADLINE_SEC = 60;
+export const DEFAULT_SLIPPAGE_BPS = 100;       // 1%
+export const MAX_SLIPPAGE_BPS = 500;           // 5% - hard ceiling
+export const ENFORCE_NONZERO_MINOUT = true;
+
+export function applySlippageOut(amountOut: bigint, bps: number): bigint {
+  const s = BigInt(bps);
+  return amountOut - (amountOut * s) / 10_000n;
 }

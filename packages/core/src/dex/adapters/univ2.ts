@@ -1,8 +1,13 @@
-import { encodeFunctionData, type PublicClient, type Address } from 'viem';
+import { encodeFunctionData, type PublicClient, type WalletClient, type Address } from 'viem';
 import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap } from '../types.js';
+import type { SwapPlan, SwapQuote, SwapResult, IEvmSwapAdapter } from '../../types.js';
 import IUniswapV2Router02 from '../../abi/IUniswapV2Router02.json';
 import IUniswapV2Pair from '../../abi/IUniswapV2Pair.json';
-import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO } from '../policy.js';
+import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO, DEFAULT_DEADLINE_SEC, DEFAULT_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS, MAX_QUOTE_AGE_SECONDS, ENFORCE_NONZERO_MINOUT, applySlippageOut } from '../policy.js';
+import { ensureApproval, trySimulate } from '../../evm/helpers.js';
+import { classifyPool } from '../../classifier/index.js';
+import { rl, done } from '../io.js';
+import { validateUniV2Factory } from '../factoryGuard.js';
 
 function requireMinOut(x: bigint) {
   if (MINOUT_REQUIRE_NONZERO && x === 0n) {
@@ -12,6 +17,7 @@ function requireMinOut(x: bigint) {
 
 interface Clients {
   publicClient: PublicClient;
+  walletClient?: WalletClient;
 }
 
 // Multicall ABI for wrapping swaps
@@ -79,6 +85,10 @@ export function makeUniV2Adapter(clients: Clients, profile: RouterProfile): DexA
         }
       }
 
+      // Universal non-zero minOut enforcement
+      if (amountOutMinimum <= 0n) {
+        throw new Error('minOut_zero_forbidden');
+      }
       requireMinOut(amountOutMinimum);
 
       // If multicall is enabled, use a different function signature (no deadline in swap)
@@ -133,6 +143,218 @@ export function makeUniV2Adapter(clients: Clients, profile: RouterProfile): DexA
       });
 
       return { to: router, data: swapData, value: 0n };
+    }
+  };
+}
+
+// New unified adapter interface implementation
+export function makeUniV2EvmAdapter(clients: { publicClient: PublicClient; walletClient: WalletClient }, profile: RouterProfile, rpc: string): IEvmSwapAdapter {
+  const { publicClient, walletClient } = clients;
+  const dexAdapter = makeUniV2Adapter(clients, profile);
+
+  return {
+    async classify(pool: `0x${string}`) {
+      try {
+        const traits = await classifyPool(pool, { rpc, preferCache: true });
+        return { ok: true, traits };
+      } catch (e) {
+        return { ok: false };
+      }
+    },
+
+    async planAndQuote(plan: SwapPlan) {
+      const profileKey = plan.familyKey;
+      const quoteStartTime = Date.now();
+
+      // Factory validation
+      if (profile.factory && plan.pool) {
+        await rl();
+        let token0: Address, token1: Address;
+        try {
+          [token0, token1] = await Promise.all([
+            publicClient.readContract({ address: plan.pool, abi: IUniswapV2Pair as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: plan.pool, abi: IUniswapV2Pair as any, functionName: 'token1', args: [] })
+          ]) as [Address, Address];
+          done('pool.read');
+        } catch (e) {
+          done('pool.read');
+          throw e;
+        }
+
+        await validateUniV2Factory(publicClient, profile.factory, plan.pool, token0, token1);
+      }
+
+      // Clamp slippage
+      const slippageBps = Math.min(plan.slippageBps ?? DEFAULT_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS);
+
+      // Quote
+      const quoteResult = await dexAdapter.quote({
+        tokenIn: plan.tokenIn,
+        tokenOut: plan.tokenOut,
+        amountIn: plan.amount
+      });
+
+      // Check quote freshness
+      const quoteAge = (Date.now() - quoteStartTime) / 1000;
+      if (quoteAge > MAX_QUOTE_AGE_SECONDS) {
+        throw new Error(`quote_stale: quote age ${quoteAge.toFixed(2)}s exceeds MAX_QUOTE_AGE_SECONDS ${MAX_QUOTE_AGE_SECONDS}`);
+      }
+
+      // Compute minOut
+      let minOut: bigint;
+      let minOutSource: string;
+      if (plan.pool) {
+        try {
+          await rl();
+          const reserves = await publicClient.readContract({
+            address: plan.pool,
+            abi: IUniswapV2Pair,
+            functionName: 'getReserves',
+            args: []
+          }) as [bigint, bigint, number];
+          done();
+
+          const [reserve0, reserve1] = reserves;
+          await rl('pool.token0');
+          const token0 = await publicClient.readContract({
+            address: plan.pool,
+            abi: IUniswapV2Pair,
+            functionName: 'token0',
+            args: []
+          }) as Address;
+          done();
+
+          const zeroForOne = plan.tokenIn.toLowerCase() === token0.toLowerCase();
+          const amountOutSpot = zeroForOne
+            ? (plan.amount * reserve1) / reserve0
+            : (plan.amount * reserve0) / reserve1;
+
+          minOut = (amountOutSpot * BigInt(10_000 - SPOT_MINOUT_HAIRCUT_BPS)) / 10_000n;
+          minOutSource = 'spot';
+        } catch {
+          minOut = applySlippageOut(quoteResult.amountOut, slippageBps);
+          minOutSource = 'quoter';
+        }
+      } else {
+        minOut = applySlippageOut(quoteResult.amountOut, slippageBps);
+        minOutSource = 'quoter';
+      }
+
+      if (ENFORCE_NONZERO_MINOUT && minOut === 0n) {
+        throw new Error('minOut_zero');
+      }
+
+      // Encode transaction
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + (plan.deadlineSec ?? DEFAULT_DEADLINE_SEC));
+      const encoded = await dexAdapter.encodeSwap({
+        tokenIn: plan.tokenIn,
+        tokenOut: plan.tokenOut,
+        amountIn: plan.amount,
+        amountOutMinimum: minOut,
+        recipient: plan.recipient,
+        deadline,
+        poolAddress: plan.pool
+      } as EncodeParamsSingle);
+
+      const quote: SwapQuote = {
+        amountIn: plan.amount,
+        amountOut: quoteResult.amountOut,
+        minOut,
+        method: 'getAmountsOut',
+        aux: { ...quoteResult.aux, quoteAge }
+      };
+
+      // Telemetry
+      const telemetry = {
+        profileKey,
+        family: profile.family,
+        factory: profile.factory,
+        router: profile.router,
+        pool: plan.pool,
+        quoteMethod: 'getAmountsOut',
+        minOutSource,
+        feeOrTick: null,
+        deadline: Number(deadline),
+        slippageBpsApplied: slippageBps,
+        minOut: minOut.toString(),
+        amountOutQuoted: quoteResult.amountOut.toString()
+      };
+      console.log('[TELEMETRY] planAndQuote:', JSON.stringify(telemetry, null, 2));
+
+      return {
+        quote,
+        tx: { to: encoded.to, data: encoded.data, value: encoded.value },
+        execMeta: { telemetry }
+      };
+    },
+
+    async execute(planned: { quote: SwapQuote; tx: { to: `0x${string}`; data: `0x${string}`; value?: bigint }; plan: SwapPlan; execMeta?: Record<string, unknown> }) {
+      const { quote, tx, plan } = planned;
+      const profileKey = plan.familyKey;
+
+      // Router guard
+      if (tx.to.toLowerCase() !== profile.router.toLowerCase()) {
+        throw new Error(`router_mismatch: tx.to ${tx.to} != router ${profile.router} for profile ${profileKey}`);
+      }
+
+      if (!walletClient.account) {
+        throw new Error('WalletClient has no account');
+      }
+
+      // Pre-execute telemetry
+      const preTelemetry = {
+        profileKey,
+        family: profile.family,
+        factory: profile.factory,
+        router: profile.router,
+        pool: plan.pool,
+        quoteMethod: quote.method,
+        minOutSource: (planned.execMeta?.telemetry as any)?.minOutSource || 'unknown',
+        feeOrTick: null,
+        deadline: Number(BigInt(Math.floor(Date.now() / 1000) + (plan.deadlineSec ?? DEFAULT_DEADLINE_SEC))),
+        slippageBpsApplied: (planned.execMeta?.telemetry as any)?.slippageBpsApplied || 100,
+        minOut: quote.minOut.toString(),
+        amountOutQuoted: quote.amountOut.toString()
+      };
+      console.log('[TELEMETRY] execute (pre):', JSON.stringify(preTelemetry, null, 2));
+
+      // Ensure approval
+      await ensureApproval({
+        publicClient,
+        walletClient,
+        token: plan.tokenIn,
+        owner: plan.recipient,
+        spender: tx.to,
+        amount: plan.amount
+      });
+
+      // Optional simulation (non-fatal)
+      await trySimulate({
+        publicClient,
+        to: tx.to,
+        data: tx.data,
+        account: plan.recipient,
+        value: tx.value
+      });
+
+      // Execute
+      const hash = await walletClient.sendTransaction({
+        to: tx.to,
+        data: tx.data,
+        value: tx.value ?? 0n,
+        account: walletClient.account,
+        chain: walletClient.chain
+      });
+
+      // Post-execute telemetry
+      const postTelemetry = { ...preTelemetry, txHash: hash };
+      console.log('[TELEMETRY] execute (post):', JSON.stringify(postTelemetry, null, 2));
+
+      return {
+        txHash: hash as `0x${string}`,
+        to: tx.to,
+        calldata: tx.data
+      };
     }
   };
 }
