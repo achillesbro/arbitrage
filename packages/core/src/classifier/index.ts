@@ -2,6 +2,7 @@ import type { Address } from '../dex/types.js';
 import type { PoolTraits } from './types.js';
 import { loadTraits, saveTraits } from './cache.js';
 import { makeProbeClient, tryV3, tryV3TickSpacing, tryAlgebra, trySolidly, tryV2 } from './probes.js';
+import { codehash, matchesCodehash, POOL_CODEHASH } from './fingerprints.js';
 
 export interface ClassifyOpts {
   rpc: string;
@@ -13,6 +14,53 @@ export async function classifyPool(pool: Address, opts: ClassifyOpts): Promise<P
   if (cached) return cached;
 
   const client = makeProbeClient(opts.rpc);
+
+  // Fast path: check codehash fingerprints first
+  if (POOL_CODEHASH.hybra_v4) {
+    const hash = await codehash(client as any, pool);
+    if (matchesCodehash(hash, POOL_CODEHASH.hybra_v4)) {
+      // Known V4 codehash, proceed directly to V4 probe
+      const v3Tick = await tryV3TickSpacing(client, pool);
+      if (v3Tick.ok) {
+        const traits: PoolTraits = {
+          pool,
+          family: 'univ3',
+          token0: v3Tick.token0!,
+          token1: v3Tick.token1!,
+          tickSpacing: v3Tick.tickSpacing,
+          variant: v3Tick.variant,
+          liquidityOK: v3Tick.liquidityOK!,
+          src: 'onchain',
+          ts: Date.now()
+        };
+        saveTraits(traits);
+        return traits;
+      }
+    }
+  }
+
+  if (POOL_CODEHASH.hybra_v3) {
+    const hash = await codehash(client as any, pool);
+    if (matchesCodehash(hash, POOL_CODEHASH.hybra_v3)) {
+      // Known V3 codehash, proceed directly to V3 probe
+      const v3 = await tryV3(client, pool);
+      if (v3.ok) {
+        const traits: PoolTraits = {
+          pool,
+          family: 'univ3',
+          token0: v3.token0!,
+          token1: v3.token1!,
+          fee: v3.fee,
+          variant: v3.variant,
+          liquidityOK: v3.liquidityOK!,
+          src: 'onchain',
+          ts: Date.now()
+        };
+        saveTraits(traits);
+        return traits;
+      }
+    }
+  }
 
   // Try V3 tick-spacing first (has tickSpacing() but no fee())
   // Check this before fee-tiered to avoid misclassification

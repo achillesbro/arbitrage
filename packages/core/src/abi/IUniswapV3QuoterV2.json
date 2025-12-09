@@ -22,5 +22,34 @@
       { "name": "gasEstimate", "type": "uint256" }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "quoteExactInput",
+    "inputs": [
+      { "name": "path", "type": "bytes" },
+      { "name": "amountIn", "type": "uint256" }
+    ],
+    "outputs": [
+      { "name": "amountOut", "type": "uint256" },
+      { "name": "sqrtPriceX96AfterList", "type": "uint160[]" },
+      { "name": "initializedTicksCrossedList", "type": "uint32[]" },
+      { "name": "gasEstimate", "type": "uint256" }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "factory",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "address" }],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "poolDeployer",
+    "inputs": [],
+    "outputs": [{ "name": "", "type": "address" }],
+    "stateMutability": "view"
   }
 ]

@@ -1,11 +1,51 @@
-import { encodeAbiParameters, encodeFunctionData, type PublicClient } from 'viem';
-import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap } from '../types.js';
+import { encodeAbiParameters, encodeFunctionData, concatHex, sliceHex, padHex, toHex, type PublicClient } from 'viem';
+import type { RouterProfile, DexAdapter, QuoteParamsSingle, QuoteResult, EncodeParamsSingle, EncodedSwap, Address } from '../types.js';
 import IUniswapV3QuoterV2 from '../../abi/IUniswapV3QuoterV2.json';
 import IUniswapV3Quoter from '../../abi/IUniswapV3Quoter.json';
 import IUniswapV3SwapRouter from '../../abi/IUniswapV3SwapRouter.json';
 import IUniswapV3Pool from '../../abi/IUniswapV3Pool.json';
 import { SPOT_MINOUT_HAIRCUT_BPS, MINOUT_REQUIRE_NONZERO, ENABLE_V3_SPOT_FALLBACK } from '../policy.js';
 import { mc } from '../io.js';
+
+function encodeV3PathSingle(tokenIn: `0x${string}`, fee: number, tokenOut: `0x${string}`): `0x${string}` {
+  // path = tokenIn (20) || fee (3) || tokenOut (20)
+  const fee3 = sliceHex(padHex(toHex(fee), { size: 3 }), 0, 3);
+  const a = sliceHex(tokenIn, 0, 20);
+  const b = sliceHex(tokenOut, 0, 20);
+  return concatHex([a, fee3, b]);
+}
+
+async function validateQuoterForFactory(
+  publicClient: PublicClient,
+  quoter: Address | undefined,
+  factory: Address
+): Promise<boolean> {
+  if (!quoter) return false;
+  try {
+    // Try factory() first
+    const cand = await publicClient.readContract({
+      address: quoter,
+      abi: IUniswapV3QuoterV2 as any,
+      functionName: 'factory',
+      args: []
+    }).catch(async () => {
+      // Fallback to poolDeployer() if factory() doesn't exist
+      try {
+        return await publicClient.readContract({
+          address: quoter,
+          abi: IUniswapV3QuoterV2 as any,
+          functionName: 'poolDeployer',
+          args: []
+        });
+      } catch {
+        return undefined;
+      }
+    });
+    return !!cand && (cand as string).toLowerCase() === factory.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 
 function requireMinOut(x: bigint) {
   if (MINOUT_REQUIRE_NONZERO && x === 0n) {
@@ -19,7 +59,8 @@ interface Clients {
 
 export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexAdapter {
   const { publicClient } = clients;
-  const { router, quoterV2, quoterV1, v3RouterVariant, v3QuoterOrder } = profile;
+  const { router, quoterV2, quoterV1, v3RouterVariant, v3QuoterOrder, factory } = profile;
+  const isFeeTiered = profile.meta?.variant === 'feeTiered';
 
   return {
     family: 'univ3',
@@ -29,34 +70,82 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
         throw new Error('Fee is required for Uni-V3 quotes');
       }
 
+      // For fee-tiered pools, read fee from pool if not provided
+      let fee = p.fee;
+      if (isFeeTiered && p.poolAddress && !fee) {
+        try {
+          const poolFee = await publicClient.readContract({
+            address: p.poolAddress,
+            abi: IUniswapV3Pool,
+            functionName: 'fee',
+            args: []
+          });
+          fee = Number(poolFee);
+        } catch {
+          // Keep original fee
+        }
+      }
+
+      // Validate quoters against factory
+      const quoterV2Valid = factory ? await validateQuoterForFactory(publicClient, quoterV2 as Address | undefined, factory as Address) : true;
+      const quoterV1Valid = factory ? await validateQuoterForFactory(publicClient, quoterV1 as Address | undefined, factory as Address) : true;
+
       for (const variant of v3QuoterOrder ?? ['v2', 'v1']) {
         try {
-          if (variant === 'v2' && quoterV2) {
-            const result = await publicClient.readContract({
-              address: quoterV2,
-              abi: IUniswapV3QuoterV2,
-              functionName: 'quoteExactInputSingle',
-              args: [{
-                tokenIn: p.tokenIn,
-                tokenOut: p.tokenOut,
-                fee: p.fee,
-                amountIn: p.amountIn,
-                sqrtPriceLimitX96: p.sqrtPriceLimitX96 ?? 0n
-              }]
-            }) as [bigint, bigint, number, bigint];
+          if (variant === 'v2' && quoterV2 && quoterV2Valid) {
+            // Try quoteExactInputSingle first
+            try {
+              const result = await publicClient.readContract({
+                address: quoterV2,
+                abi: IUniswapV3QuoterV2,
+                functionName: 'quoteExactInputSingle',
+                args: [{
+                  tokenIn: p.tokenIn,
+                  tokenOut: p.tokenOut,
+                  fee: fee,
+                  amountIn: p.amountIn,
+                  sqrtPriceLimitX96: p.sqrtPriceLimitX96 ?? 0n
+                }]
+              }) as [bigint, bigint, number, bigint];
 
-            return {
-              amountOut: result[0],
-              aux: {
-                sqrtPriceX96After: result[1],
-                initializedTicksCrossed: result[2],
-                gasEstimate: result[3],
-                method: 'quoterV2'
+              return {
+                amountOut: result[0],
+                aux: {
+                  sqrtPriceX96After: result[1],
+                  initializedTicksCrossed: result[2],
+                  gasEstimate: result[3],
+                  method: 'quoterV2'
+                }
+              };
+            } catch {
+              // If single fails and is fee-tiered, try path-based quoting
+              if (isFeeTiered) {
+                try {
+                  const path = encodeV3PathSingle(p.tokenIn, fee, p.tokenOut);
+                  const result = await publicClient.readContract({
+                    address: quoterV2,
+                    abi: IUniswapV3QuoterV2,
+                    functionName: 'quoteExactInput',
+                    args: [path, p.amountIn]
+                  }) as [bigint, bigint[], number[], bigint];
+
+                  return {
+                    amountOut: result[0],
+                    aux: {
+                      method: 'quoterV2_path',
+                      sqrtPriceX96After: result[1][0],
+                      initializedTicksCrossed: result[2][0],
+                      gasEstimate: result[3]
+                    }
+                  };
+                } catch {
+                  // Continue to next method
+                }
               }
-            };
+            }
           }
 
-          if (variant === 'v1' && quoterV1) {
+          if (variant === 'v1' && quoterV1 && quoterV1Valid) {
             const amountOut = await publicClient.readContract({
               address: quoterV1,
               abi: IUniswapV3Quoter,
@@ -64,7 +153,7 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
               args: [
                 p.tokenIn,
                 p.tokenOut,
-                p.fee,
+                fee,
                 p.amountIn,
                 p.sqrtPriceLimitX96 ?? 0n
               ]
@@ -89,7 +178,7 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
             args: [{
               tokenIn: p.tokenIn,
               tokenOut: p.tokenOut,
-              fee: p.fee,
+              fee: fee,
               recipient: '0x0000000000000000000000000000000000000000',
               deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
               amountIn: p.amountIn,
@@ -107,9 +196,14 @@ export function makeUniV3Adapter(clients: Clients, profile: RouterProfile): DexA
             // Decode amountOut from return data (first uint256)
             const amountOutHex = result.data.slice(2, 66);
             const amountOut = BigInt('0x' + amountOutHex);
+            // Derive minOut from router result with haircut (better than spot for fill-side)
+            const minOutFromRouter = (amountOut * BigInt(10_000 - SPOT_MINOUT_HAIRCUT_BPS)) / 10_000n;
             return {
               amountOut,
-              aux: { method: 'routerSim' }
+              aux: {
+                method: 'routerSim',
+                minOutSpot: minOutFromRouter
+              }
             };
           }
         } catch {
