@@ -105,6 +105,18 @@ EXECUTE=true \
 npx tsx apps/cli/src/classify-canary.ts
 ```
 
+**Example - Project X (PRJX):**
+```bash
+POOL=<prjx_pool_address> \
+TOKEN_IN=<token_in> \
+TOKEN_OUT=<token_out> \
+DEC_IN=18 \
+AMOUNT_IN=0.1 \
+DEX_KEY=prjx_v3 \
+EXECUTE=true \
+npx tsx apps/cli/src/classify-canary.ts
+```
+
 The script:
 1. Classifies the pool (V2, V3, Solidly, Algebra, or Hybra variant)
 2. Quotes the swap (with fallbacks: quoter → router simulate → spot)
@@ -135,6 +147,7 @@ pnpm canary
   - `hybra_solidly` - Hybra Solidly (ve(3,3))
   - `hybra_cl_v3` - Hybra CL V3 (fee-tiered, UniV3-like)
   - `hybra_cl_v4` - Hybra CL V4 (tick-spacing)
+  - `prjx_v3` - Project X (UniV3, fee-tiered)
 - `POOL` - Pool address to classify/swap
 - `TOKEN_IN` - Input token address
 - `TOKEN_OUT` - Output token address
@@ -158,6 +171,7 @@ The system supports multiple DEX families with automatic classification:
   - **Fee-tiered** (`feeTiered`) - Pools with fixed fee tiers (e.g., 500, 3000, 10000)
     - HyperSwap V3
     - Hybra CL V3
+    - Project X (PRJX)
   - **Tick-spacing** (`tickSpacing`) - Pools with configurable tick spacing
     - Hybra CL V4
 - **Solidly** (`univ2_solidly`) - ve(3,3) protocol with stable/volatile pairs
@@ -177,6 +191,7 @@ The system supports multiple DEX families with automatic classification:
 | `hybra_solidly` | Hybra Solidly | univ2_solidly | ✅ | ve(3,3) protocol |
 | `hybra_cl_v3` | Hybra CL V3 | univ3 (fee-tiered) | ✅ | UniV3-like interface |
 | `hybra_cl_v4` | Hybra CL V4 | univ3 (tick-spacing) | ✅ | Tick-spacing based |
+| `prjx_v3` | Project X (UniV3) | univ3 (fee-tiered) | ✅ | Standard UniV3 interface |
 
 ### Pool Classification
 
@@ -257,6 +272,15 @@ Each DEX family has an adapter that provides:
 - Execution: ✅ Enabled
 - Deployer: `0x0000000000000000000000000000000000000000` (address(0))
 - Quote method: Spot-based (on-chain pool state)
+
+#### Project X (PRJX)
+- Factory: `0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072`
+- Router: `0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B`
+- QuoterV2: `0x239F11a7A3E08f2B8110D4CA9F6B95d4c8865258`
+- Router variant: `swaprouter_tuple`
+- Fee-tiered pools (standard UniV3 interface)
+- Execution: ✅ Enabled
+- Quote method: QuoterV2 → QuoterV1 fallback → Router simulate → Spot
 
 #### Hybra Finance
 

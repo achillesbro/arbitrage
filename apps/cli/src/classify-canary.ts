@@ -208,6 +208,16 @@ async function main() {
           console.log('minOutSource: slippage-applied');
         }
       }
+      
+      // PRJX-specific logging
+      if (label.includes('Project X') || profileKey === 'prjx_v3') {
+        console.log('family:', traits.family);
+        console.log('variant:', traitsWithVariant.variant || 'unknown');
+        if (fee) console.log('fee:', fee);
+        console.log('quoterMethod:', method);
+        console.log('minOut:', minOut.toString());
+        console.log('executor: SwapRouter');
+      }
     }
   } else {
     console.log('quote: FAILED');
@@ -261,6 +271,14 @@ async function main() {
       
       // Ramses-specific logging
       if (label.includes('Ramses')) {
+        console.log('router:', enc.to);
+        console.log('quoterMethod:', quote?.aux?.method || 'unknown');
+        if (fee) console.log('fee:', fee);
+        console.log('calldataLen:', calldataLen);
+      }
+      
+      // PRJX-specific logging
+      if (label.includes('Project X') || profileKey === 'prjx_v3') {
         console.log('router:', enc.to);
         console.log('quoterMethod:', quote?.aux?.method || 'unknown');
         if (fee) console.log('fee:', fee);
@@ -326,6 +344,19 @@ async function main() {
         }
         
         console.log('\n=== Executing swap ===');
+        // Read balance before swap for realizedOut calculation
+        let balanceBefore: bigint | undefined;
+        try {
+          balanceBefore = await publicClient.readContract({
+            address: tokenOut,
+            abi: ERC20_ABI,
+            functionName: 'balanceOf',
+            args: [account.address]
+          }) as bigint;
+        } catch {
+          // If balance read fails, we'll skip realizedOut calculation
+        }
+        
         try {
           if (urAdapter) {
             // UR execution path
@@ -386,15 +417,8 @@ async function main() {
             
             // Log realizedOut for UR execution
             const receiptLabel = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
-            if ((receiptLabel.includes('UltraSolid') || receiptLabel.includes('Ramses')) && receipt.status === 'success') {
+            if ((receiptLabel.includes('UltraSolid') || receiptLabel.includes('Ramses') || receiptLabel.includes('Project X') || profileKey === 'prjx_v3') && receipt.status === 'success' && balanceBefore !== undefined) {
               try {
-                const balanceBefore = await publicClient.readContract({
-                  address: tokenOut,
-                  abi: ERC20_ABI,
-                  functionName: 'balanceOf',
-                  args: [account.address]
-                }) as bigint;
-                
                 // Wait a bit for balance to update
                 await new Promise(resolve => setTimeout(resolve, 2000));
                 
@@ -450,17 +474,10 @@ async function main() {
             console.log('Confirmed in block:', receipt.blockNumber);
             console.log('Status:', receipt.status === 'success' ? 'SUCCESS' : 'FAILED');
             
-            // Log realizedOut for UltraSolid and Ramses
+            // Log realizedOut for UltraSolid, Ramses, and PRJX
             const receiptLabel = typeof profile.meta?.label === 'string' ? profile.meta.label : '';
-            if ((receiptLabel.includes('UltraSolid') || receiptLabel.includes('Ramses')) && receipt.status === 'success') {
+            if ((receiptLabel.includes('UltraSolid') || receiptLabel.includes('Ramses') || receiptLabel.includes('Project X') || profileKey === 'prjx_v3') && receipt.status === 'success' && balanceBefore !== undefined) {
               try {
-                const balanceBefore = await publicClient.readContract({
-                  address: tokenOut,
-                  abi: ERC20_ABI,
-                  functionName: 'balanceOf',
-                  args: [account.address]
-                }) as bigint;
-                
                 // Wait a bit for balance to update
                 await new Promise(resolve => setTimeout(resolve, 2000));
                 

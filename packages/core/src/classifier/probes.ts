@@ -19,6 +19,7 @@ const US_V3_FACTORY = DEX_PROFILES.ultrasolid_v3.factory.toLowerCase();
 const US_V2_FACTORY = DEX_PROFILES.ultrasolid_v2.factory.toLowerCase();
 const RAMSES_V3_FACTORY = DEX_PROFILES.ramses_v3.factory.toLowerCase();
 const RAMSES_V2_FACTORY = DEX_PROFILES.ramses_v2.factory.toLowerCase();
+const PRJX_V3_FACTORY = DEX_PROFILES.prjx_v3.factory.toLowerCase();
 
 // Hybra factory addresses
 const HYBRA_V4_FACTORY = '0x32b9dA73215255d50D84FeB51540B75acC1324c2' as Address;
@@ -45,6 +46,32 @@ async function tryRead(client: PublicClient, address: Address, abi: any, functio
     done();
     return { ok: false };
   }
+}
+
+// Factory-first classification for PRJX pools
+export async function tryPrjxV3(publicClient: PublicClient, poolAddr: Address, profile: any) {
+  if (!profile?.factory) return { ok: false };
+  
+  // token0/token1 identify a CL pool surface
+  const t0 = await publicClient.readContract({ address: poolAddr, abi: IUniswapV3Pool, functionName: 'token0', args: [] }).catch(() => null);
+  const t1 = await publicClient.readContract({ address: poolAddr, abi: IUniswapV3Pool, functionName: 'token1', args: [] }).catch(() => null);
+  if (!t0 || !t1) return { ok: false };
+
+  // direct fee() read confirms UniV3 fee-tiered
+  const fee = await publicClient.readContract({ address: poolAddr, abi: IUniswapV3Pool, functionName: 'fee', args: [] }).catch(() => null);
+  if (fee == null) return { ok: false };
+
+  // optional factory reverse-lookup (defensive)
+  // const viaFactory = await publicClient.readContract({
+  //   address: profile.factory, abi: IUniswapV3Factory, functionName: 'getPool', args: [t0, t1, fee]
+  // }).catch(() => null);
+  // if (!viaFactory || viaFactory.toLowerCase() !== poolAddr.toLowerCase()) return { ok: false };
+
+  return {
+    ok: true,
+    family: 'univ3' as const,
+    traits: { variant: 'feeTiered' as const, tokens: { token0: t0, token1: t1 }, fee: Number(fee) }
+  };
 }
 
 // Factory-first classification for Ramses pools

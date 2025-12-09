@@ -180,6 +180,24 @@ export const ROUTER_PROFILES: RouterProfile[] = [
       gaugeFactory: '0x1AD1DC4430bD55FbD19f151F6f3CDB4Bb473Fa16'
     }
   },
+  {
+    key: 'prjx_v3',
+    name: 'Project X (UniV3)',
+    family: 'univ3',
+    router: '0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B',
+    factory: '0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072',
+    quoterV2: '0x239F11a7A3E08f2B8110D4CA9F6B95d4c8865258',
+    v3RouterVariant: 'swaprouter_tuple',
+    v3QuoterOrder: ['v2', 'v1'],
+    pathEncoding: 'v3',
+    meta: {
+      label: 'Project X (UniV3)',
+      variant: 'feeTiered',
+      quoterPreferred: 'v2',
+      execEnabled: true,
+      chainId: 999
+    }
+  },
 ];
 
 export function getProfileByKey(key: string): RouterProfile {
@@ -239,6 +257,19 @@ export const DEX_PROFILES = {
     router: '0xdcC44285fBc236457A5cd91C2f77AD8421B0D8ED',
     meta: {
       gaugeFactory: '0x1AD1DC4430bD55FbD19f151F6f3CDB4Bb473Fa16'
+    }
+  },
+  prjx_v3: {
+    family: 'univ3' as const,
+    chainId: 999,
+    label: 'Project X (UniV3)',
+    factory: '0xFf7B3e8C00e57ea31477c32A5B52a58Eea47b072',
+    router: '0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B',
+    quoterV2: '0x239F11a7A3E08f2B8110D4CA9F6B95d4c8865258',
+    meta: {
+      variant: 'feeTiered',
+      quoterPreferred: 'v2',
+      execEnabled: true
     }
   },
 };
