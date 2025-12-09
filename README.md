@@ -45,6 +45,18 @@ EXECUTE=true \
 npx tsx apps/cli/src/classify-canary.ts
 ```
 
+**Example - HyperSwap V3:**
+```bash
+POOL=0x3603ffebb994cc110b4186040cac3005b2cf4465 \
+TOKEN_IN=0x5555555555555555555555555555555555555555 \
+TOKEN_OUT=0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb \
+DEC_IN=18 \
+AMOUNT_IN=0.15 \
+DEX_KEY=hyperswap_v3 \
+EXECUTE=true \
+npx tsx apps/cli/src/classify-canary.ts
+```
+
 **Example - Hybra CL V3:**
 ```bash
 POOL=0x3603ffebb994cc110b4186040cac3005b2cf4465 \
@@ -65,6 +77,30 @@ TOKEN_OUT=0x27eC642013bcB3D80CA3706599D3cdA04F6f4452 \
 DEC_IN=18 \
 AMOUNT_IN=0.1 \
 DEX_KEY=hybra_cl_v4 \
+EXECUTE=true \
+npx tsx apps/cli/src/classify-canary.ts
+```
+
+**Example - HyperSwap V2:**
+```bash
+POOL=<v2_pool_address> \
+TOKEN_IN=<token_in> \
+TOKEN_OUT=<token_out> \
+DEC_IN=18 \
+AMOUNT_IN=0.1 \
+DEX_KEY=hyperswap_v2 \
+EXECUTE=true \
+npx tsx apps/cli/src/classify-canary.ts
+```
+
+**Example - Kittenswap (Algebra):**
+```bash
+POOL=<algebra_pool_address> \
+TOKEN_IN=<token_in> \
+TOKEN_OUT=<token_out> \
+DEC_IN=18 \
+AMOUNT_IN=0.1 \
+DEX_KEY=kittenswap_algebra \
 EXECUTE=true \
 npx tsx apps/cli/src/classify-canary.ts
 ```
@@ -116,20 +152,46 @@ pnpm canary
 The system supports multiple DEX families with automatic classification:
 
 - **Uniswap V2** (`univ2`) - Standard AMM pairs
+  - HyperSwap V2
+  - Generic Uniswap V2 Router02
 - **Uniswap V3** (`univ3`) - Concentrated liquidity
   - **Fee-tiered** (`feeTiered`) - Pools with fixed fee tiers (e.g., 500, 3000, 10000)
-  - **Tick-spacing** (`tickSpacing`) - Pools with configurable tick spacing (Hybra V4)
+    - HyperSwap V3
+    - Hybra CL V3
+  - **Tick-spacing** (`tickSpacing`) - Pools with configurable tick spacing
+    - Hybra CL V4
 - **Solidly** (`univ2_solidly`) - ve(3,3) protocol with stable/volatile pairs
+  - Hybra Solidly
+  - Generic Solidly Router
 - **Algebra** (`algebra`) - Algebra protocol (quote-only for now)
+  - Kittenswap
+  - Generic Algebra Router
+
+### Supported DEX Profiles
+
+| Key | Name | Family | Execution | Notes |
+|-----|------|--------|-----------|-------|
+| `hyperswap_v3` | HyperSwap V3 | univ3 (fee-tiered) | ✅ | Standard UniV3 interface |
+| `hyperswap_v2` | HyperSwap V2 | univ2 | ✅ | Multicall-enabled execution |
+| `kittenswap_algebra` | Kittenswap | algebra | ❌ | Quote-only |
+| `hybra_solidly` | Hybra Solidly | univ2_solidly | ✅ | ve(3,3) protocol |
+| `hybra_cl_v3` | Hybra CL V3 | univ3 (fee-tiered) | ✅ | UniV3-like interface |
+| `hybra_cl_v4` | Hybra CL V4 | univ3 (tick-spacing) | ✅ | Tick-spacing based |
 
 ### Pool Classification
 
 Pools are automatically classified by probing for characteristic functions:
-1. V3 fee-tiered: `slot0()`, `fee()`, `token0()`, `token1()`
-2. V3 tick-spacing: `slot0()`, `tickSpacing()`, no `fee()`
-3. Algebra: `globalState()`, `token0()`, `token1()`
-4. Solidly: `getReserves()`, `stable()`, `token0()`, `token1()`
-5. V2: `getReserves()`, `token0()`, `token1()`
+1. **V3 fee-tiered**: `slot0()`, `fee()`, `token0()`, `token1()`
+2. **V3 tick-spacing**: `slot0()`, `tickSpacing()`, no `fee()`
+3. **Algebra**: `globalState()`, `token0()`, `token1()`
+4. **Solidly**: `getReserves()`, `stable()`, `token0()`, `token1()`
+5. **V2**: `getReserves()`, `token0()`, `token1()`
+
+Classification uses:
+- **Codehash fingerprinting** - Fast-path for known pool implementations
+- **Rate limiting** - Prevents RPC overload
+- **Caching** - Stores classification results locally
+- **Fallback strategies** - Factory search for tick spacing discovery
 
 ### Adapter Pattern
 
@@ -138,15 +200,63 @@ Each DEX family has an adapter that provides:
 - `encodeSwap()` - Encode swap transaction calldata
 - Automatic minOut calculation (spot-derived with 1.5% haircut if quoter fails)
 
+#### Quote Fallback Chains
+
+**V3 Fee-tiered:**
+1. `quoteExactInputSingle` (QuoterV2)
+2. `quoteExactInput` with path encoding (QuoterV2)
+3. Router `staticcall` simulation
+4. Spot price from `slot0()` (with 1.5% haircut)
+
+**V3 Tick-spacing:**
+1. `quoteExactInputSingle` with discovered `tickSpacing` (QuoterV4)
+2. Spot price from `slot0()` (with 1.5% haircut)
+
+**V2:**
+1. Router `getAmountsOut`
+2. Spot price from reserves (with 1.5% haircut)
+
+**Algebra:**
+1. Quoter preferred
+2. Quoter legacy
+3. Spot price from `globalState()`
+
+**Solidly:**
+1. Router `getAmountOut`
+2. Spot price from reserves
+
 ### Safety Features
 
 - **Non-zero minOut enforcement** - All swaps require minOut > 0
 - **Spot fallback** - When quoters fail, use on-chain spot price with conservative haircut
-- **Tick spacing discovery** - Automatic discovery for V4 pools (direct read + factory search)
-- **Rate limiting** - Prevents RPC overload with configurable limits
-- **Multicall fallback** - Sequential reads when multicall unavailable
+- **Tick spacing discovery** - Automatic discovery for V4 pools (direct read + factory search across whitelist: 1, 10, 20, 25, 30, 50, 60, 100, 150, 200)
+- **Rate limiting** - Prevents RPC overload with configurable limits (max 4 concurrent reads, 150ms batch delay)
+- **Multicall fallback** - Sequential reads when multicall unavailable (e.g., HyperEVM)
+- **Quoter validation** - Validates quoter addresses against factory addresses
+- **Path encoding** - Proper encoding for multi-hop swaps (V3 path-based quoting)
 
-### Hybra Finance Support
+### DEX-Specific Details
+
+#### HyperSwap V3
+- Factory: `0xB1c0fa0B789320044A6F623cFe5eBda9562602E3`
+- Router: `0x4E2960a8cd19B467b82d26D83fAcb0fAE26b094D`
+- QuoterV2: `0x03A918028f22D9E1473B7959C927AD7425A45C7C`
+- Router variant: `router01_flat`
+
+#### HyperSwap V2
+- Factory: `0x724412C00059bf7d6ee7d4a1d0D5cd4de3ea1C48`
+- Router (quoting): `0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A`
+- Router (execution): `0x6d99e7f6747af2cdbb5164b6dd50e40d4fde1e77` (multicall-enabled)
+- Multicall: `0x4a6907aE3c5bbcC54829Fe64BA29dDb1A59C8E98`
+
+#### Kittenswap (Algebra)
+- Factory: `0x5f95E92c338e6453111Fc55ee66D4AafccE661A7`
+- Router: `0x4e73E421480a7E0C24fB3c11019254edE194f736`
+- Quoter (preferred): `0xc58874216AFe47779ADED27B8AAd77E8Bd6eBEBb`
+- Quoter (legacy): `0x3aA96eDb755C44F3E50C5408a36abb52f28326Ba`
+- Execution: Disabled (quote-only)
+
+#### Hybra Finance
 
 Three DEX surfaces are supported:
 
@@ -160,6 +270,7 @@ Three DEX surfaces are supported:
    - Router: `0x7DB3D09fF3B398A771d0e2cdE8ac612941C9E801`
    - Quoter: `0x9AAa88ddd409C015F3ab3F557D3B138ec3cd66C0`
    - Fee-tiered pools (standard UniV3 interface)
+   - Router variant: `swaprouter_tuple`
 
 3. **Hybra CL V4** (`hybra_cl_v4`)
    - Factory: `0x32b9dA73215255d50D84FeB51540B75acC1324c2`
@@ -167,6 +278,7 @@ Three DEX surfaces are supported:
    - Quoter: `0x8CD6acfF822eE9E3240501b3CeDa64364791e4E2`
    - Tick-spacing pools (uses `tickSpacing` instead of `fee`)
    - Automatic tick spacing discovery with caching
+   - Whitelisted spacings: 1, 10, 20, 25, 30, 50, 60, 100, 150, 200
 
 ## Extension Points
 
@@ -175,4 +287,4 @@ Future enhancements:
 - Gas optimization strategies
 - MEV protection
 - Advanced slippage protection
-
+- Codehash fingerprint population for faster classification

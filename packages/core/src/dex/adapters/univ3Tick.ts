@@ -33,20 +33,32 @@ export function makeUniV3TickSpacingAdapter(clients: Clients, cfg: { router?: st
         throw new Error('Quoter address required for Hybra V4 tick-spacing quotes');
       }
 
-      // Get tickSpacing from pool if not provided
-      let tickSpacing: number;
-      if (p.tickSpacing !== undefined) {
-        tickSpacing = p.tickSpacing;
-      } else if (p.poolAddress) {
-        const tickSpacingResult = await publicClient.readContract({
-          address: p.poolAddress,
-          abi: IHybraCLPoolV4 as any,
-          functionName: 'tickSpacing',
-          args: []
-        });
-        tickSpacing = Number(tickSpacingResult);
-      } else {
-        throw new Error('tickSpacing or poolAddress required for Hybra V4 tick-spacing quotes');
+      if (!p.poolAddress) {
+        throw new Error('poolAddress required for Hybra V4 tick-spacing quotes');
+      }
+
+      // Discover tickSpacing using getTickSpacing (handles direct read + factory search)
+      let tickSpacing: number | undefined = p.tickSpacing;
+      if (tickSpacing === undefined) {
+        // Get token0/token1 for factory search
+        let token0: Address | undefined;
+        let token1: Address | undefined;
+        try {
+          const [t0, t1] = await Promise.all([
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token0', args: [] }),
+            publicClient.readContract({ address: p.poolAddress, abi: IHybraCLPoolV4 as any, functionName: 'token1', args: [] })
+          ]);
+          token0 = t0 as Address;
+          token1 = t1 as Address;
+        } catch {
+          // tokens undefined, will try direct read only
+        }
+
+        tickSpacing = await getTickSpacing(publicClient as any, p.poolAddress, factory, token0, token1);
+      }
+
+      if (tickSpacing === undefined) {
+        throw new Error('Cannot determine tickSpacing for pool - try providing it manually');
       }
 
       try {

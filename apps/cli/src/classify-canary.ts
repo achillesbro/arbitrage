@@ -83,7 +83,10 @@ async function main() {
       }
       if (profile.family === 'univ3' && profile.meta?.variant === 'tickSpacing') {
         minimalTraits.variant = 'tickSpacing';
-        minimalTraits.tickSpacing = Number(process.env.TICK_SPACING || '60'); // Default tick spacing
+        // Only set tickSpacing if explicitly provided, otherwise let adapter discover it
+        if (process.env.TICK_SPACING) {
+          minimalTraits.tickSpacing = Number(process.env.TICK_SPACING);
+        }
       }
       traits = minimalTraits;
       console.log('Using minimal traits:', traits);
@@ -122,7 +125,10 @@ async function main() {
   // Map traits → adapter params
   const traitsWithVariant = traits as typeof traits & { variant?: string; tickSpacing?: number };
   const fee = traits.family === 'univ3' && traitsWithVariant.variant === 'feeTiered' ? traits.fee : undefined;
-  const tickSpacing = traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing' ? traitsWithVariant.tickSpacing : undefined;
+  // For tick-spacing, use from traits if available, otherwise let adapter discover
+  const tickSpacing = traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing' 
+    ? (traitsWithVariant.tickSpacing !== undefined ? traitsWithVariant.tickSpacing : undefined)
+    : undefined;
   const stable = traits.family === 'univ2_solidly' ? traits.stable : undefined;
   
   // For Algebra, pass the pool address for deployer validation
