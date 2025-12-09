@@ -1,7 +1,7 @@
 import type { Address } from '../dex/types.js';
 import type { PoolTraits } from './types.js';
 import { loadTraits, saveTraits } from './cache.js';
-import { makeProbeClient, tryV3, tryV3TickSpacing, tryAlgebra, trySolidly, tryV2 } from './probes.js';
+import { makeProbeClient, tryV3, tryV3TickSpacing, tryAlgebra, trySolidly, tryV2, classifyUltraSolidFast } from './probes.js';
 import { codehash, matchesCodehash, POOL_CODEHASH } from './fingerprints.js';
 
 export interface ClassifyOpts {
@@ -14,6 +14,46 @@ export async function classifyPool(pool: Address, opts: ClassifyOpts): Promise<P
   if (cached) return cached;
 
   const client = makeProbeClient(opts.rpc);
+
+  // UltraSolid factory-first fast-path (before generic probes)
+  const ultraSolid = await classifyUltraSolidFast(client, pool);
+  if (ultraSolid.ok) {
+    if (ultraSolid.family === 'univ3' && ultraSolid.variant === 'feeTiered') {
+      // Read full pool state for V3
+      const v3 = await tryV3(client, pool);
+      if (v3.ok) {
+        const traits: PoolTraits = {
+          pool,
+          family: 'univ3',
+          token0: v3.token0!,
+          token1: v3.token1!,
+          fee: ultraSolid.fee ?? v3.fee,
+          variant: 'feeTiered',
+          liquidityOK: v3.liquidityOK!,
+          src: 'onchain',
+          ts: Date.now()
+        };
+        saveTraits(traits);
+        return traits;
+      }
+    } else if (ultraSolid.family === 'univ2') {
+      // Read full pool state for V2
+      const v2 = await tryV2(client, pool);
+      if (v2.ok) {
+        const traits: PoolTraits = {
+          pool,
+          family: 'univ2',
+          token0: v2.token0!,
+          token1: v2.token1!,
+          liquidityOK: v2.liquidityOK!,
+          src: 'onchain',
+          ts: Date.now()
+        };
+        saveTraits(traits);
+        return traits;
+      }
+    }
+  }
 
   // Fast path: check codehash fingerprints first
   if (POOL_CODEHASH.hybra_v4) {

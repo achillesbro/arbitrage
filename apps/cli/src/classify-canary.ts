@@ -178,6 +178,12 @@ async function main() {
       if (traits.family === 'univ3' && traitsWithVariant.variant === 'tickSpacing') {
         console.log('tickSpacing:', traitsWithVariant.tickSpacing || 'unknown');
       }
+      // UltraSolid-specific logging
+      if (profile.meta?.label?.includes('UltraSolid')) {
+        console.log('router:', profile.router);
+        console.log('quoterMethod:', method);
+        if (fee) console.log('fee:', fee);
+      }
     }
   } else {
     console.log('quote: FAILED');
@@ -217,7 +223,16 @@ async function main() {
       const enc = await adapter.encodeSwap(encodeParams);
 
       console.log('to:', enc.to);
-      console.log('calldata.len:', (enc.data.length - 2) / 2);
+      const calldataLen = (enc.data.length - 2) / 2;
+      console.log('calldata.len:', calldataLen);
+      
+      // UltraSolid-specific logging
+      if (profile.meta?.label?.includes('UltraSolid')) {
+        console.log('router:', enc.to);
+        console.log('quoterMethod:', quote?.aux?.method || 'unknown');
+        if (fee) console.log('fee:', fee);
+        console.log('calldataLen:', calldataLen);
+      }
 
       if (process.env.EXECUTE === 'true') {
         // Check balance and approval before executing
@@ -305,6 +320,22 @@ async function main() {
           const receipt = await publicClient.waitForTransactionReceipt({ hash });
           console.log('Confirmed in block:', receipt.blockNumber);
           console.log('Status:', receipt.status === 'success' ? 'SUCCESS' : 'FAILED');
+          
+          // Log realizedOut for UltraSolid
+          if (profile.meta?.label?.includes('UltraSolid') && receipt.status === 'success') {
+            try {
+              const balanceAfter = await publicClient.readContract({
+                address: tokenOut,
+                abi: ERC20_ABI,
+                functionName: 'balanceOf',
+                args: [account.address]
+              }) as bigint;
+              // Note: This is a simplified calculation - in production you'd track balance before/after
+              console.log('realizedOut: (check balance manually -', balanceAfter.toString(), 'tokens)');
+            } catch {
+              // Ignore balance check errors
+            }
+          }
         } catch (txError: any) {
           console.error('Transaction failed:', txError instanceof Error ? txError.message : String(txError));
           // Try to decode revert reason

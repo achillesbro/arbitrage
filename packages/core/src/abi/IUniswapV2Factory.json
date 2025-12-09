@@ -1,0 +1,3 @@
+[
+  {"type":"function","name":"getPair","stateMutability":"view","inputs":[{"type":"address"},{"type":"address"}],"outputs":[{"type":"address"}]}
+]

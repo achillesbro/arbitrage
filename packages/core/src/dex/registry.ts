@@ -112,6 +112,38 @@ export const ROUTER_PROFILES: RouterProfile[] = [
     pathEncoding: 'v3',
     meta: { label: 'Hybra CL V4 (tick-spacing)', variant: 'tickSpacing', execEnabled: true, chainId: 999 }
   },
+  {
+    key: 'ultrasolid_v3',
+    name: 'UltraSolid V3',
+    family: 'univ3',
+    router: '0xA09C58F1EDdDEB568A1ed034a6901Ff2564Cf6E6',
+    factory: '0xD883a0B7889475d362CEA8fDf588266a3da554A1',
+    quoterV2: '0xb1F334c91d9fDF2AEced703463B68Ff6947821A0',
+    quoterV1: '0x9893B28F3B49dcC076B036E587b7B2C1FB0BaB92',
+    v3RouterVariant: 'swaprouter_tuple',
+    v3QuoterOrder: ['v2', 'v1'],
+    pathEncoding: 'v3',
+    meta: {
+      label: 'UltraSolid V3',
+      variant: 'feeTiered',
+      chainId: 999,
+      universalRouter: '0x3ccD48e52E282ca04cEE7522c45af8587A2726c6',
+      multicall: '0xADCD728C2e4663c40F3764E25624CDB1372d9190'
+    }
+  },
+  {
+    key: 'ultrasolid_v2',
+    name: 'UltraSolid V2',
+    family: 'univ2',
+    router: '0xaF9C7c48e8489F640c6694037bA24846a1fEC60e',
+    factory: '0x2658665492d0394E86d50d55050453127A28C09b',
+    pathEncoding: 'v2_array',
+    meta: {
+      label: 'UltraSolid V2',
+      chainId: 999,
+      gaugeFactory: '0x29d06750F3AD1fd0E3bCff43C8Ce64e763F31519'
+    }
+  },
 ];
 
 export function getProfileByKey(key: string): RouterProfile {
@@ -119,3 +151,31 @@ export function getProfileByKey(key: string): RouterProfile {
   if (!p) throw new Error(`RouterProfile not found: ${key}`);
   return p;
 }
+
+// DEX_PROFILES export for classifier factory-first checks
+export const DEX_PROFILES = {
+  ultrasolid_v3: {
+    family: 'univ3' as const,
+    chainId: 999,
+    label: 'UltraSolid V3',
+    factory: '0xD883a0B7889475d362CEA8fDf588266a3da554A1',
+    router: '0xA09C58F1EDdDEB568A1ed034a6901Ff2564Cf6E6',
+    quoterV2: '0xb1F334c91d9fDF2AEced703463B68Ff6947821A0',
+    quoter: '0x9893B28F3B49dcC076B036E587b7B2C1FB0BaB92',
+    meta: {
+      variant: 'feeTiered',
+      universalRouter: '0x3ccD48e52E282ca04cEE7522c45af8587A2726c6',
+      multicall: '0xADCD728C2e4663c40F3764E25624CDB1372d9190'
+    }
+  },
+  ultrasolid_v2: {
+    family: 'univ2' as const,
+    chainId: 999,
+    label: 'UltraSolid V2',
+    factory: '0x2658665492d0394E86d50d55050453127A28C09b',
+    router: '0xaF9C7c48e8489F640c6694037bA24846a1fEC60e',
+    meta: {
+      gaugeFactory: '0x29d06750F3AD1fd0E3bCff43C8Ce64e763F31519'
+    }
+  },
+};

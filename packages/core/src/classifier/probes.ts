@@ -1,8 +1,10 @@
 import { createPublicClient, http, defineChain, type PublicClient } from 'viem';
 import type { Address } from '../dex/types.js';
 import IUniswapV2Pair from '../abi/IUniswapV2Pair.json';
+import IUniswapV2Factory from '../abi/IUniswapV2Factory.json';
 import ISolidlyPair from '../abi/ISolidlyPair.json';
 import IUniswapV3Pool from '../abi/IUniswapV3Pool.json';
+import IUniswapV3Factory from '../abi/IUniswapV3Factory.json';
 import IHybraCLPool from '../abi/IHybraCLPool.json';
 import IHybraCLPoolV4 from '../abi/IHybraCLPoolV4.json';
 import IHybraCLFactoryV4 from '../abi/IHybraCLFactoryV4.json';
@@ -11,6 +13,10 @@ import { getTickSpacing } from '../dex/tickSpacing.js';
 import { rl, done } from '../dex/io.js';
 import { codehash, matchesCodehash, POOL_CODEHASH } from './fingerprints.js';
 import { V4_TICK_SPACING_WHITELIST } from '../dex/policy.js';
+import { DEX_PROFILES } from '../dex/registry.js';
+
+const US_V3_FACTORY = DEX_PROFILES.ultrasolid_v3.factory.toLowerCase();
+const US_V2_FACTORY = DEX_PROFILES.ultrasolid_v2.factory.toLowerCase();
 
 // Hybra factory addresses
 const HYBRA_V4_FACTORY = '0x32b9dA73215255d50D84FeB51540B75acC1324c2' as Address;
@@ -37,6 +43,73 @@ async function tryRead(client: PublicClient, address: Address, abi: any, functio
     done();
     return { ok: false };
   }
+}
+
+// Factory-first classification for UltraSolid pools
+export async function classifyUltraSolidFast(publicClient: PublicClient, poolOrPair: Address) {
+  // Try V3 fast-path: does pool expose token0/token1 + slot0/fee (typical), or can we match via factory.getPool?
+  try {
+    // Reverse lookup via V3 factory: try common fee tiers
+    const fees = [500, 2500, 3000, 10000] as const;
+    const t0 = await publicClient.readContract({ address: poolOrPair, abi: IUniswapV3Pool as any, functionName: 'token0', args: [] }).catch(() => undefined);
+    const t1 = t0 ? await publicClient.readContract({ address: poolOrPair, abi: IUniswapV3Pool as any, functionName: 'token1', args: [] }).catch(() => undefined) : undefined;
+    if (t0 && t1) {
+      for (const f of fees) {
+        await rl();
+        try {
+          const got = await publicClient.readContract({
+            address: US_V3_FACTORY as `0x${string}`,
+            abi: IUniswapV3Factory as any,
+            functionName: 'getPool',
+            args: [t0 as `0x${string}`, t1 as `0x${string}`, f]
+          });
+          done();
+          if (got && typeof got === 'string' && got.toLowerCase() === poolOrPair.toLowerCase()) {
+            return { ok: true, family: 'univ3' as const, variant: 'feeTiered' as const, fee: f };
+          }
+        } catch {
+          done();
+        }
+      }
+    }
+  } catch {}
+
+  // Try V2 fast-path via factory.getPair
+  try {
+    let t0: Address | undefined;
+    let t1: Address | undefined;
+    try {
+      t0 = await publicClient.readContract({ address: poolOrPair, abi: IUniswapV2Pair as any, functionName: 'token0', args: [] }) as Address;
+    } catch {
+      t0 = undefined;
+    }
+    if (t0) {
+      try {
+        t1 = await publicClient.readContract({ address: poolOrPair, abi: IUniswapV2Pair as any, functionName: 'token1', args: [] }) as Address;
+      } catch {
+        t1 = undefined;
+      }
+    }
+    if (t0 && t1) {
+      await rl();
+      try {
+        const got = await publicClient.readContract({
+          address: US_V2_FACTORY as `0x${string}`,
+          abi: IUniswapV2Factory as any,
+          functionName: 'getPair',
+          args: [t0 as `0x${string}`, t1 as `0x${string}`]
+        });
+        done();
+        if (got && typeof got === 'string' && got.toLowerCase() === poolOrPair.toLowerCase()) {
+          return { ok: true, family: 'univ2' as const };
+        }
+      } catch {
+        done();
+      }
+    }
+  } catch {}
+
+  return { ok: false };
 }
 
 // Probe for V3 fee-tiered pools (has fee() function)

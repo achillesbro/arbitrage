@@ -15,6 +15,10 @@ export function adapterFromProfile(profile: RouterProfile, clients: Clients): De
   switch (profile.family) {
     case 'univ3': {
       const variant = profile.meta?.variant as 'feeTiered' | 'tickSpacing' | undefined;
+      // UltraSolid V3: fee-tiered with SwapRouter
+      if (typeof profile.meta?.label === 'string' && profile.meta.label.includes('UltraSolid') && variant === 'feeTiered') {
+        return makeUniV3Adapter(clients, profile);
+      }
       if (variant === 'feeTiered') {
         return makeUniV3Adapter(clients, profile);
       }
@@ -29,8 +33,13 @@ export function adapterFromProfile(profile: RouterProfile, clients: Clients): De
       // Default to standard UniV3 adapter if no variant specified
       return makeUniV3Adapter(clients, profile);
     }
-    case 'univ2':
+    case 'univ2': {
+      // UltraSolid V2: direct Router02 (no multicall wrapper)
+      if (typeof profile.meta?.label === 'string' && profile.meta.label.includes('UltraSolid')) {
+        return makeUniV2Adapter(clients, profile);
+      }
       return makeUniV2Adapter(clients, profile);
+    }
     case 'univ2_solidly':
       return makeSolidlyAdapter(clients, profile);
     case 'algebra': {
