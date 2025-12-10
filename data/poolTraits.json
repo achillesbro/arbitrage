@@ -73,5 +73,16 @@
     "liquidityOK": true,
     "src": "onchain",
     "ts": 1765280851837
+  },
+  "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5": {
+    "pool": "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5",
+    "family": "univ3",
+    "token0": "0x000000000000780555bD0BCA3791f89f9542c2d6",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "fee": 10000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765382403955
   }
 }
