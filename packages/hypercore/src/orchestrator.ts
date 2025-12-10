@@ -142,7 +142,10 @@ export async function acquireBaseFast(
     const requiredQuote = targetBaseSize * best.ask;
     log(`[acquire] 1-hop: need ${requiredQuote.toFixed(6)} ${best.q}, have ${quoteBalance.toFixed(6)} ${best.q}`);
     
-    if (quoteBalance * best.ask < minUsd) {
+    // For minimum notional check: if quote is a stablecoin, USD value ≈ quote balance
+    // Otherwise, we'd need the USD price of the quote token (not implemented here)
+    const usdNotional = CORE_STABLE_SET.has(best.q) ? quoteBalance : quoteBalance * best.ask;
+    if (usdNotional < minUsd) {
       return { error: "INSUFFICIENT_BALANCE", detail: `Need ${requiredQuote.toFixed(6)} ${best.q}, have ${quoteBalance.toFixed(6)} ${best.q} (min notional: $${minUsd})` };
     }
     
@@ -283,8 +286,11 @@ export async function acquireBaseFast(
 
     log(`[acquire] 2-hop candidate: S=${S}, Q=${Q}, haveS=${haveS.toFixed(6)}, needS≈${approxSpendS.toFixed(6)}`);
 
-    if (haveS * Math.max(cand.ask, 1) < minUsd) {
-      log(`[acquire] Rejected: insufficient notional (have ${haveS.toFixed(6)} ${S} * ${cand.ask.toFixed(6)} = $${(haveS * cand.ask).toFixed(2)} < $${minUsd})`);
+    // For minimum notional check: if source S is a stablecoin, USD value ≈ balance
+    // Otherwise, use a conservative estimate (S price in USD would be needed for accuracy)
+    const sUsdNotional = CORE_STABLE_SET.has(S) ? haveS : haveS * Math.max(cand.ask, 1);
+    if (sUsdNotional < minUsd) {
+      log(`[acquire] Rejected: insufficient notional (have ${haveS.toFixed(6)} ${S}, USD notional ≈ $${sUsdNotional.toFixed(2)} < $${minUsd})`);
       continue; // enforce min notional
     }
     if (haveS + 1e-12 < approxSpendS) {

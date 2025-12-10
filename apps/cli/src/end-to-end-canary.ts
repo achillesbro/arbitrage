@@ -160,7 +160,8 @@ async function executeEvmSwap(
   publicClient: PublicClient,
   walletClient: WalletClient,
   rpc: string
-): Promise<{ txHash: `0x${string}`; receipt: any; quote: { amountOut: bigint }; tokenOutDecimals: number }> {
+): Promise<{ txHash: `0x${string}`; receipt: any; quote: { amountOut: bigint }; tokenOutDecimals: number; prepTimeMs: number; execTimeMs: number }> {
+  const prepStartTime = Date.now();
   console.log(`[EVM] Classifying pool ${pool}...`);
   const traits = await classifyPool(pool, { rpc, preferCache: getEnv("FORCE_RECLASSIFY") !== "true" });
   console.log(`[EVM] Pool traits:`, JSON.stringify(traits, null, 2));
@@ -255,14 +256,22 @@ async function executeEvmSwap(
   }
 
   console.log(`[EVM] Executing swap...`);
+  const prepEndTime = Date.now();
+  const prepTimeMs = prepEndTime - prepStartTime;
+  
+  const execStartTime = Date.now();
   const res = await adapter.execute({ quote, tx, plan, execMeta });
   console.log(`[EVM] Swap executed: ${res.txHash}`);
   console.log(`[EVM] Waiting for confirmation...`);
   const receipt = await publicClient.waitForTransactionReceipt({ hash: res.txHash });
+  const execEndTime = Date.now();
+  const execTimeMs = execEndTime - execStartTime;
+  
   console.log(`[EVM] Confirmed in block: ${receipt.blockNumber}`);
   console.log(`[EVM] Status: ${receipt.status === "success" ? "SUCCESS" : "FAILED"}`);
+  console.log(`[Timer] EVM Swap - Prep: ${(prepTimeMs / 1000).toFixed(3)}s, Exec: ${(execTimeMs / 1000).toFixed(3)}s`);
 
-  return { txHash: res.txHash, receipt, quote, tokenOutDecimals };
+  return { txHash: res.txHash, receipt, quote, tokenOutDecimals, prepTimeMs, execTimeMs };
 }
 
 (async () => {
@@ -323,6 +332,12 @@ async function executeEvmSwap(
     const evmDecIn = Number(a.evmDecIn || requireEnv("EVM_DEC_IN"));
 
     console.log(`[Step 1] Buying ${coreAmount || `$${coreUsd}`} of ${coreToken} on Core...`);
+    const step1PrepStart = Date.now();
+    // Prep time: setup and parameter preparation before calling acquireBaseFast
+    // Note: Most prep work (market data, route planning) happens inside acquireBaseFast
+    const step1ExecStart = Date.now();
+    const step1PrepTimeMs = step1ExecStart - step1PrepStart;
+    
     const buyResult = await acquireBaseFast(
       env,
       coreToken,
@@ -336,6 +351,8 @@ async function executeEvmSwap(
         aggressionBpsHop2: Number(a.aggr2 ?? 4)
       }
     );
+    const step1ExecEnd = Date.now();
+    const step1ExecTimeMs = step1ExecEnd - step1ExecStart;
 
     if (!buyResult.ok) {
       console.error(`[Step 1] Failed:`, buyResult);
@@ -343,6 +360,7 @@ async function executeEvmSwap(
     }
 
     console.log(`[Step 1] Success:`, JSON.stringify(buyResult, null, 2));
+    console.log(`[Timer] Step 1 (Core Buy) - Prep: ${(step1PrepTimeMs / 1000).toFixed(3)}s, Exec: ${(step1ExecTimeMs / 1000).toFixed(3)}s`);
 
     // Look up token by EVM address to get the correct symbol for bridging
     const tokenMeta = bridgeRegistry.getByEvmAddress(evmTokenIn);
@@ -371,12 +389,15 @@ async function executeEvmSwap(
     }
     
     console.log(`[Step 2] Bridging ${actualBalance} ${bridgeTokenSym} from Core to EVM...`);
+    const step2Start = Date.now();
     const bridgeResult = await bridge.coreToEvm({
       tokenSym: bridgeTokenSym,
       amountHuman: String(actualBalance)
     });
+    const step2TimeMs = Date.now() - step2Start;
 
     console.log(`[Step 2] Bridge result:`, bridgeResult);
+    console.log(`[Timer] Step 2 (Bridge Core→EVM) - Total: ${(step2TimeMs / 1000).toFixed(3)}s`);
 
     console.log(`[Step 3] Selling ${bridgeTokenSym} on EVM pool ${evmPool}...`);
     const amountIn = parseUnits(String(actualBalance), evmDecIn);
@@ -395,6 +416,7 @@ async function executeEvmSwap(
       amountOut: sellResult.quote.amountOut.toString(),
       amountOutHuman: (Number(sellResult.quote.amountOut) / 10 ** sellResult.tokenOutDecimals).toFixed(6)
     });
+    console.log(`[Timer] Step 3 (EVM Sell) - Prep: ${(sellResult.prepTimeMs / 1000).toFixed(3)}s, Exec: ${(sellResult.execTimeMs / 1000).toFixed(3)}s`);
     
     // Calculate final PnL
     const finalBalances = await env.balances.fetchAll(env.user);
@@ -462,6 +484,7 @@ async function executeEvmSwap(
       amountOut: buyResult.quote.amountOut.toString(),
       amountOutHuman: (Number(buyResult.quote.amountOut) / 10 ** buyResult.tokenOutDecimals).toFixed(6)
     });
+    console.log(`[Timer] Step 1 (EVM Buy) - Prep: ${(buyResult.prepTimeMs / 1000).toFixed(3)}s, Exec: ${(buyResult.execTimeMs / 1000).toFixed(3)}s`);
 
     if (buyResult.receipt.status !== "success") {
       console.error(`[Step 1] Swap failed`);
@@ -514,13 +537,16 @@ async function executeEvmSwap(
     const actualEvmBalanceHuman = Number(actualEvmBalance) / 10 ** evmTokenDecimals;
     console.log(`[Step 2] Actual EVM balance: ${actualEvmBalanceHuman.toFixed(6)} ${coreToken} (${actualEvmBalance.toString()} wei)`);
     console.log(`[Step 2] Bridging ${amountToBridge} ${coreToken} from EVM to Core...`);
+    const step2Start = Date.now();
     const bridgeResult = await bridge.evmToCore({
       tokenSym: coreToken,
       evmToken: evmTokenOut,
       amountHuman: amountToBridge
     });
+    const step2TimeMs = Date.now() - step2Start;
 
     console.log(`[Step 2] Bridge result:`, bridgeResult);
+    console.log(`[Timer] Step 2 (Bridge EVM→Core) - Total: ${(step2TimeMs / 1000).toFixed(3)}s`);
 
     // After bridging, fetch actual Core balance for selling
     console.log(`[Step 3] Fetching actual Core balance for ${coreToken} after bridge...`);
@@ -539,6 +565,12 @@ async function executeEvmSwap(
     }
     
     console.log(`[Step 3] Selling ${actualCoreBalance.toFixed(6)} ${coreToken} on Core...`);
+    const step3PrepStart = Date.now();
+    // Prep time: setup before calling sellBaseToStableFast
+    // Note: Most prep work (market data, route planning) happens inside sellBaseToStableFast
+    const step3ExecStart = Date.now();
+    const step3PrepTimeMs = step3ExecStart - step3PrepStart;
+    
     const sellResult = await sellBaseToStableFast(
       env,
       coreToken,
@@ -549,6 +581,8 @@ async function executeEvmSwap(
         aggressionBpsHop1: Number(a.aggr1 ?? 1)
       }
     );
+    const step3ExecEnd = Date.now();
+    const step3ExecTimeMs = step3ExecEnd - step3ExecStart;
 
     if (!sellResult.ok) {
       console.error(`[Step 3] Failed:`, sellResult);
@@ -556,6 +590,7 @@ async function executeEvmSwap(
     }
 
     console.log(`[Step 3] Success:`, JSON.stringify(sellResult, null, 2));
+    console.log(`[Timer] Step 3 (Core Sell) - Prep: ${(step3PrepTimeMs / 1000).toFixed(3)}s, Exec: ${(step3ExecTimeMs / 1000).toFixed(3)}s`);
     
     // Calculate final PnL
     const finalBalances = await env.balances.fetchAll(env.user);
