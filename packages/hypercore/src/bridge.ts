@@ -1,6 +1,16 @@
 import { ExchangeClient, HttpTransport } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
+import { createPublicClient, createWalletClient, http, parseUnits, type Address, type PublicClient, type WalletClient } from "viem";
+import { defineChain } from "viem";
 import type { CoreBridgeResult } from "./types.js";
+import { ERC20_ABI } from "./abi.js";
+import { type Net } from "./bridge.config.js";
+import { TokenRegistry } from "./registry.js";
+import { BalanceSvc } from "./balances.js";
+import { strToScaledBigInt, coreSystemAddressFromTokenIndex, HYPE_CORE_SYSTEM_ADDRESS } from "./utils.js";
+import { CoreHttp } from "./http.js";
+import { endpoints } from "./config.js";
+import { awaitErc20BridgeCredit, awaitErc20BridgeCreditByEvents, verifyCoreToEvmSettlement } from "./evmEvents.js";
 
 async function withRetry<T>(
   fn: () => Promise<T>,
@@ -27,7 +37,312 @@ async function withRetry<T>(
   throw lastErr;
 }
 
-// Core→EVM uses spotSend to the system address (credits EVM contract, then onward to recipient).
+/** Result envelope for both directions */
+export interface BridgeTx {
+  submittedAt: number;
+  txHash?: `0x${string}`;
+  note?: string;
+}
+
+export class CoreEvmBridge {
+  private coreClient: ExchangeClient;
+  private net: Net;
+  private evmPublic: PublicClient | null = null;
+  private evmWallet: WalletClient | null = null;
+  private rpcUrl: string | null = null;
+
+  constructor(
+    private coreAccount: ReturnType<typeof privateKeyToAccount>,
+    net: Net,
+    private registry: TokenRegistry,
+    private httpInfo: CoreHttp,
+    private balanceSvc: BalanceSvc,
+    rpcUrl?: string,
+    evmPublic?: PublicClient,
+    evmWallet?: WalletClient
+  ) {
+    const { rest } = endpoints(net);
+    const transport = new HttpTransport();
+    this.coreClient = new ExchangeClient({ wallet: coreAccount, transport });
+    this.net = net;
+    this.rpcUrl = rpcUrl || null;
+    
+    // Use injected clients if provided, otherwise will create lazily
+    this.evmPublic = evmPublic || null;
+    this.evmWallet = evmWallet || null;
+  }
+
+  private getEvmPublic(): PublicClient {
+    if (this.evmPublic) return this.evmPublic;
+    if (!this.rpcUrl) throw new Error("EVM RPC URL required for bridge operations");
+    
+    const chain = defineChain({
+      id: 999,
+      name: "HyperEVM",
+      nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+      rpcUrls: { default: { http: [this.rpcUrl] } }
+    });
+    
+    this.evmPublic = createPublicClient({ chain, transport: http(this.rpcUrl) });
+    return this.evmPublic;
+  }
+
+  private getEvmWallet(): WalletClient {
+    if (this.evmWallet) return this.evmWallet;
+    if (!this.rpcUrl) throw new Error("EVM RPC URL required for bridge operations");
+    
+    const chain = defineChain({
+      id: 999,
+      name: "HyperEVM",
+      nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+      rpcUrls: { default: { http: [this.rpcUrl] } }
+    });
+    
+    this.evmWallet = createWalletClient({ chain, transport: http(this.rpcUrl), account: this.coreAccount });
+    return this.evmWallet;
+  }
+
+  /**
+   * Core -> EVM
+   * - tokenSym: Core symbol (must be linked to an EVM ERC-20)
+   * - amountHuman: human units on Core (we'll format using Core szDecimals)
+   * Credit lands on same EOA on EVM (implicit, via Core system address)
+   */
+  async coreToEvm(params: { tokenSym: string; amountHuman: string }): Promise<BridgeTx> {
+    return withRetry(async () => {
+      const start = Date.now();
+      
+      const token = this.registry.getBySymbol(params.tokenSym);
+      if (!token) throw new Error(`Unknown token: ${params.tokenSym}`);
+      // HYPE is native token on EVM, doesn't need evmAddress
+      if (token.symbol !== "HYPE" && !token.evmAddress) {
+        throw new Error(`Token ${token.symbol} not linked to an EVM ERC-20`);
+      }
+      
+      // Preflight Core balance
+      const bals = await this.balanceSvc.fetchAll(this.coreAccount.address);
+      const mine = bals.find(b => b.tokenId === token.id);
+      if (!mine) throw new Error(`No Core balance entry for ${token.symbol}`);
+      
+      const balanceRequired = parseFloat(params.amountHuman);
+      const balanceAvailable = Number(mine.total) / Math.pow(10, token.decimals);
+      console.log(`[bridge] Core balance check: ${token.symbol} available=${balanceAvailable}, required=${balanceRequired}`);
+      
+      if (balanceAvailable < balanceRequired) {
+        throw new Error(`Insufficient Core balance: ${token.symbol} available=${balanceAvailable}, required=${balanceRequired}`);
+      }
+      
+      // HYPE is native on EVM (address(0)), so we can't use ERC20 events
+      if (token.symbol === "HYPE" && (!token.evmAddress || token.evmAddress === "0x0000000000000000000000000000000000000000")) {
+        // For native HYPE, we'd need to check native balance instead
+        // This is not yet implemented - native balance checking would be needed
+        const destination = HYPE_CORE_SYSTEM_ADDRESS;
+        const res = await this.coreClient.spotSend({
+          token: "HYPE:0x2222222222222222222222222222222222222222",
+          amount: String(params.amountHuman),
+          destination
+        });
+        if (res.status !== "ok") {
+          const errMsg = "response" in res ? String(res.response) : "Core spotSend failed";
+          throw new Error(errMsg);
+        }
+        let txHash: `0x${string}` | undefined;
+        if ("response" in res && typeof res.response === "object" && res.response !== null) {
+          const resp = res.response as any;
+          if (resp.txHash) txHash = resp.txHash as `0x${string}`;
+        }
+        return { submittedAt: start, txHash, note: "HYPE bridge submitted (native token - balance check not implemented)" };
+      }
+      
+      // Resolve EVM token + recipient
+      const evmToken = token.evmAddress!;
+      const wallet = this.getEvmWallet();
+      if (!wallet.account) throw new Error("WalletClient has no account");
+      const me = wallet.account.address as Address;
+      
+      // EVM decimals for expectedIncrease
+      const pub = this.getEvmPublic();
+      let evmDecimals: number;
+      try {
+        evmDecimals = Number(await pub.readContract({
+          address: evmToken, abi: ERC20_ABI, functionName: "decimals"
+        }));
+      } catch {
+        evmDecimals = token.decimals;
+      }
+      
+      const expectedIncrease = parseUnits(params.amountHuman, evmDecimals);
+      
+      // ---- capture anchors BEFORE spotSend ----
+      const preAnchorBlock = await pub.getBlockNumber();
+      const preBalance = await pub.readContract({
+        address: evmToken, abi: ERC20_ABI, functionName: "balanceOf", args: [me]
+      }) as bigint;
+      
+      // Build Core destination (HYPE special-case, else system address from token index)
+      const destination =
+        token.symbol === "HYPE"
+          ? HYPE_CORE_SYSTEM_ADDRESS
+          : coreSystemAddressFromTokenIndex(token.id);
+      
+      // ---- SUBMIT VIA SDK: usdSend (returns txHash when available for Core→EVM) ----
+      let submit: any;
+      let evmTxHash: `0x${string}` | undefined;
+      
+      try {
+        // Try usdSend first - this is the Core→EVM bridge method that may return txHash
+        submit = await this.coreClient.usdSend({
+          destination,
+          amount: String(params.amountHuman)
+        });
+        
+        // Extract txHash if present (SDK behavior: may be undefined)
+        if (submit?.txHash) {
+          evmTxHash = submit.txHash as `0x${string}`;
+        } else if (submit?.status === "ok" && typeof submit.response === "object" && submit.response !== null) {
+          const resp = submit.response as any;
+          if (resp.txHash) evmTxHash = resp.txHash as `0x${string}`;
+        }
+      } catch (e: any) {
+        // Fallback to spotSend if usdSend fails/not available
+        // SDK requires format "TOKEN_NAME:0xTOKEN_ID" where TOKEN_ID is from spotMeta tokenId field
+        if (!token.tokenId) {
+          throw new Error(`Token ${token.symbol} missing tokenId (required for spotSend fallback)`);
+        }
+        
+        // tokenId from spotMeta may be a hex string or number
+        let tokenIdHex: string;
+        if (typeof token.tokenId === 'string') {
+          let hex = token.tokenId.startsWith('0x') ? token.tokenId.slice(2) : token.tokenId;
+          hex = hex.replace(/^0+/, '') || '0';
+          tokenIdHex = `0x${hex}`;
+        } else {
+          tokenIdHex = `0x${BigInt(Math.floor(token.tokenId)).toString(16)}`;
+        }
+        
+        const tokenParam = `${token.symbol}:${tokenIdHex}`;
+        
+        submit = await this.coreClient.spotSend({
+          token: tokenParam,
+          amount: String(params.amountHuman),
+          destination
+        });
+        
+        if (submit.status !== "ok") {
+          const errMsg = "response" in submit ? String(submit.response) : "Core spotSend failed";
+          throw new Error(errMsg);
+        }
+        
+        // spotSend won't return txHash, so evmTxHash stays undefined
+      }
+      
+      // Verify submission was successful
+      if (submit?.status !== "ok") {
+        const errMsg = submit?.response ? String(submit.response) : "Core bridge submission failed";
+        throw new Error(errMsg);
+      }
+      
+      // --- verify settlement (receipt → events → balance → logs)
+      const verify = await verifyCoreToEvmSettlement({
+        publicClient: pub,
+        token: evmToken,
+        recipient: me,
+        expectedIncrease,
+        preAnchorBlock,
+        preBalance,
+        txHash: evmTxHash,
+        logPrefix: "[core->evm]"
+      });
+      
+      if (!verify.ok) {
+        throw new Error(`Bridge verify failed: ${verify.details}`);
+      }
+      
+      // Prefer verifier's txHash (from receipt/logs) if SDK returned undefined
+      const finalTxHash = verify.txHash ?? evmTxHash;
+      
+      // success
+      return { submittedAt: start, txHash: finalTxHash, note: `EVM credited (${verify.details})` };
+    });
+  }
+
+  /**
+   * EVM -> Core
+   * - tokenSym: Core token symbol (linked ERC-20 on EVM)
+   * - evmToken: EVM token address (alternative to tokenSym)
+   * - amountHuman: human units on EVM
+   */
+  async evmToCore(params: {
+    tokenSym?: string;
+    evmToken?: `0x${string}`;
+    amountHuman: string;
+  }): Promise<BridgeTx> {
+    return withRetry(async () => {
+      const start = Date.now();
+      
+      const meta = params.tokenSym
+        ? (this.registry.getBySymbol(params.tokenSym) ?? null)
+        : (params.evmToken ? this.registry.getByEvmAddress(params.evmToken) ?? null : null);
+      
+      if (!meta) throw new Error(`Token not linked between EVM and Core (sym=${params.tokenSym ?? "-"}, evm=${params.evmToken ?? "-"})`);
+      if (!meta.evmAddress) throw new Error(`Core token ${meta.symbol} lacks EVM mapping`);
+      
+      const evmToken = meta.evmAddress as Address;
+      
+      // decimals: prefer ERC20.decimals(); fallback to Core szDecimals
+      const pub = this.getEvmPublic();
+      const wallet = this.getEvmWallet();
+      if (!wallet.account) throw new Error("WalletClient has no account");
+      
+      let erc20Decimals: number;
+      try {
+        erc20Decimals = Number(await pub.readContract({ 
+          address: evmToken, 
+          abi: ERC20_ABI, 
+          functionName: "decimals" 
+        }));
+      } catch {
+        erc20Decimals = meta.decimals;
+      }
+      
+      const amt = parseUnits(params.amountHuman, erc20Decimals);
+      
+      // Previous Core balance snapshot
+      const before = await this.balanceSvc.fetchAll(this.coreAccount.address);
+      const prevCore = before.find(b => b.tokenId === meta.id)?.total ?? 0n;
+      
+      const systemAddress =
+        meta.symbol === "HYPE"
+          ? HYPE_CORE_SYSTEM_ADDRESS
+          : coreSystemAddressFromTokenIndex(meta.id);
+      
+      const txHash = await wallet.writeContract({
+        address: evmToken,
+        abi: ERC20_ABI as readonly any[],
+        functionName: "transfer",
+        args: [systemAddress, amt],
+        account: wallet.account,
+        chain: wallet.chain
+      });
+      
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 2000));
+        
+        const after = await this.balanceSvc.fetchAll(this.coreAccount.address);
+        const nowCore = after.find(b => b.tokenId === meta.id)?.total ?? 0n;
+        
+        if (nowCore > prevCore) {
+          return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credited" };
+        }
+      }
+      
+      return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credit not observed within timeout" };
+    });
+  }
+}
+
+// Legacy alias for backwards compatibility
 export class CoreBridge {
   private client: ExchangeClient;
 
@@ -39,17 +354,15 @@ export class CoreBridge {
 
   async coreToEvm(params: { tokenId: number; amount: number; evmRecipient: `0x${string}` }): Promise<CoreBridgeResult> {
     return withRetry(async () => {
-      // SDK spotSend API
       const res = await this.client.spotSend({
         destination: params.evmRecipient,
         amount: String(params.amount),
-        token: String(params.tokenId)
+        token: String(params.tokenId) as any
       });
       if (res.status !== "ok") {
         const errMsg = "response" in res ? String(res.response) : "BRIDGE_FAIL";
         throw new Error(errMsg);
       }
-      // Extract txHash from response - structure may vary
       const txHash = "response" in res && typeof res.response === "object" && "txHash" in res.response 
         ? String(res.response.txHash) 
         : "";

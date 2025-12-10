@@ -1,7 +1,8 @@
 import { CoreHttp } from "./http.js";
 
 export interface TokenMeta {
-  id: number;
+  id: number;           // Token index
+  tokenId?: string | number;  // Token ID from spotMeta (used for spotSend) - can be hex string or number
   symbol: string;
   decimals: number;
   evmAddress?: `0x${string}` | null;
@@ -20,6 +21,7 @@ export interface PairMeta {
 export class TokenRegistry {
   private byId = new Map<number, TokenMeta>();
   private bySymbol = new Map<string, TokenMeta>();
+  private byEvm = new Map<`0x${string}`, TokenMeta>();
   private pairsBySymbol = new Map<string, PairMeta>();
   private pairsByIndex = new Map<number, PairMeta>();
 
@@ -36,22 +38,33 @@ export class TokenRegistry {
     
     // Build token metadata map from tokens array
     // Token structure: {name, szDecimals, weiDecimals, index, tokenId, isCanonical, evmContract, fullName}
-    const tokenMetadata = new Map<number, { symbol: string; decimals: number; evmAddress?: `0x${string}` | null }>();
+    const tokenMetadata = new Map<number, { symbol: string; decimals: number; tokenId?: number; evmAddress?: `0x${string}` | null }>();
     for (const token of tokensData) {
       // token.index is the token index (0, 1, 2, ...), not the tokenId
       const index = Number(token.index ?? 0);
+      // tokenId can be a string (hex) or number - preserve as string if possible
+      const tokenId = token.tokenId !== undefined 
+        ? (typeof token.tokenId === 'string' ? token.tokenId : String(token.tokenId))
+        : undefined;
       const symbol = String(token.name ?? "");
       const decimals = Number(token.szDecimals ?? 6);
       const evmAddr = token?.evmContract ?? null;
-      const evmAddress = evmAddr ? (evmAddr as `0x${string}`) : null;
+      // evmContract can be a string address or an object with {address, evm_extra_wei_decimals}
+      const evmAddress = evmAddr 
+        ? (typeof evmAddr === 'string' 
+            ? (evmAddr as `0x${string}`)
+            : (evmAddr as any)?.address as `0x${string}`)
+        : null;
+      tokenMetadata.set(index, { symbol, decimals, tokenId, evmAddress });
       if (symbol) {
-        tokenMetadata.set(index, { symbol, decimals, evmAddress });
+        tokenMetadata.set(index, { symbol, decimals, tokenId, evmAddress });
       }
     }
     
     // Extract token info from pairs (pairs have token IDs)
     this.byId.clear(); 
     this.bySymbol.clear();
+    this.byEvm.clear();
     
     // Known tokens: 0 = USDC (common quote token)
     this.byId.set(0, { id: 0, symbol: "USDC", decimals: 6, evmAddress: null });
@@ -73,12 +86,20 @@ export class TokenRegistry {
       
       // Register tokens from metadata first
       if (baseMeta && !this.bySymbol.has(baseMeta.symbol)) {
-        this.byId.set(baseId, { id: baseId, ...baseMeta });
-        this.bySymbol.set(baseMeta.symbol, { id: baseId, ...baseMeta });
+        const meta = { id: baseId, tokenId: baseMeta.tokenId, ...baseMeta };
+        this.byId.set(baseId, meta);
+        this.bySymbol.set(baseMeta.symbol, meta);
+        if (baseMeta.evmAddress) {
+          this.byEvm.set((baseMeta.evmAddress.toLowerCase() as `0x${string}`), meta);
+        }
       }
       if (quoteMeta && !this.bySymbol.has(quoteMeta.symbol)) {
-        this.byId.set(quoteId, { id: quoteId, ...quoteMeta });
-        this.bySymbol.set(quoteMeta.symbol, { id: quoteId, ...quoteMeta });
+        const meta = { id: quoteId, tokenId: quoteMeta.tokenId, ...quoteMeta };
+        this.byId.set(quoteId, meta);
+        this.bySymbol.set(quoteMeta.symbol, meta);
+        if (quoteMeta.evmAddress) {
+          this.byEvm.set((quoteMeta.evmAddress.toLowerCase() as `0x${string}`), meta);
+        }
       }
       
       // Determine base and quote symbols
@@ -113,8 +134,12 @@ export class TokenRegistry {
     // Also register all tokens from metadata
     for (const [id, meta] of tokenMetadata.entries()) {
       if (!this.byId.has(id) && meta.symbol) {
-        this.byId.set(id, { id, ...meta });
-        this.bySymbol.set(meta.symbol, { id, ...meta });
+        const tokenMeta = { id, tokenId: meta.tokenId, ...meta };
+        this.byId.set(id, tokenMeta);
+        this.bySymbol.set(meta.symbol, tokenMeta);
+        if (meta.evmAddress) {
+          this.byEvm.set((meta.evmAddress.toLowerCase() as `0x${string}`), tokenMeta);
+        }
       }
     }
   }
@@ -124,6 +149,16 @@ export class TokenRegistry {
   requireBySymbol(sym: string) {
     const m = this.getBySymbol(sym);
     if (!m) throw new Error(`Token not found: ${sym}`);
+    return m;
+  }
+  
+  getByEvmAddress(addr: `0x${string}`) {
+    return this.byEvm.get(addr.toLowerCase() as `0x${string}`);
+  }
+  
+  requireByEvmAddress(addr: `0x${string}`) {
+    const m = this.getByEvmAddress(addr);
+    if (!m) throw new Error(`No Core token linked to EVM address ${addr}`);
     return m;
   }
   

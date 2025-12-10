@@ -84,3 +84,26 @@ export function assetIdFromPairIndex(pairIndex: number): number {
   return 10000 + pairIndex;
 }
 
+// ---------- Core System Addresses ----------
+
+// Compute Core system address from tokenIndex (big-endian), 20 bytes, first byte 0x20.
+// Exception: HYPE has fixed system address.
+export function coreSystemAddressFromTokenIndex(tokenIndex: number): `0x${string}` {
+  if (!Number.isInteger(tokenIndex) || tokenIndex < 0) {
+    throw new Error(`Invalid token index: ${tokenIndex}`);
+  }
+  const buf = new Uint8Array(20);
+  buf[0] = 0x20;
+  let i = 19, n = tokenIndex >>> 0;
+  while (n > 0 && i >= 1) {
+    buf[i] = n & 0xff;
+    n >>>= 8;
+    i--;
+  }
+  const hex = Array.from(buf).map(b => b.toString(16).padStart(2, "0")).join("");
+  return (`0x${hex}`) as `0x${string}`;
+}
+
+export const HYPE_CORE_SYSTEM_ADDRESS =
+  "0x2222222222222222222222222222222222222222" as const;
+

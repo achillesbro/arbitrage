@@ -27,6 +27,7 @@ export { makeEvmAdapter } from "./dex/adapterFactory.js";
 export { makeURStrategy } from "./dex/ur/strategy.js";
 export type { URExecPlan, URStrategy } from "./dex/ur/types.js";
 export type { SwapSide, SwapPlan, SwapQuote, SwapResult, IEvmSwapAdapter } from "./types.js";
+export * from "./hypercoreBridgeAdapter.js";
 // Classifier module exports
 export type { Family, PoolTraits } from "./classifier/types.js";
 export { classifyPool } from "./classifier/index.js";

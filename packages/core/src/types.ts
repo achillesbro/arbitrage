@@ -53,8 +53,8 @@ export interface ICoreOrderExecutor {
 }
 
 export interface IBridgeAdapter {
-  coreToEvm(p: { tokenSym: string; amount: number; evmRecipient: `0x${string}` }): Promise<{ txHash: string }>;
-  evmToCore?(p: { token: `0x${string}`; amount: bigint; recipientCore: `0x${string}` }): Promise<{ txHash: `0x${string}` }>;
+  coreToEvm(p: { tokenSym: string; amount: number }): Promise<{ txHash: string }>;
+  evmToCore?(p: { tokenSym?: string; evmToken?: `0x${string}`; amountHuman: string }): Promise<{ txHash?: `0x${string}`; note?: string }>;
 }
 
 // -------- UNIFIED EVM SWAP INTERFACE --------

@@ -162,12 +162,11 @@ export function createHyperCoreBindings(pk: `0x${string}`, net: "mainnet" | "tes
     coreToEvm: async (p) => {
       await ensureRegistry();
       const token = registry.requireBySymbol(p.tokenSym);
-      return bridge.coreToEvm({ 
-        tokenId: token.id, 
-        amount: p.amount, 
-        evmRecipient: p.evmRecipient 
-      });
-    }
+      // Legacy bridge expects different params; use new CoreEvmBridge if needed
+      // For now, return placeholder - use hypercoreBridgeAdapter for full functionality
+      throw new Error("Use createCoreBridgeAdapter from hypercoreBridgeAdapter for Core→EVM bridging");
+    },
+    evmToCore: undefined // Not implemented in legacy adapter, use hypercoreBridgeAdapter instead
   };
 
   return { registry, marketApi, execApi, bridgeApi };

@@ -6,7 +6,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "canary": "tsx src/canary-v3.ts",
-    "core:canary": "tsx src/core-canary.ts"
+    "core:canary": "tsx src/core-canary.ts",
+    "bridge:hype:core2evm": "tsx src/bridge-canary.ts --dir=core2evm --sym=HYPE --amt=0.1",
+    "bridge:khype:evm2core": "tsx src/bridge-canary.ts --dir=evm2core --sym=KHYPE --amt=0.4"
   },
   "dependencies": {
     "@amm-arb-bot/core": "workspace:*",

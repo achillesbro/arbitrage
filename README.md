@@ -207,7 +207,7 @@ Classification uses:
 - **Balances**: Fetch user token balances with proper decimal handling
 - **Market Data**: Get best bid/ask prices from L2 order book (with REST fallback to `allMids`)
 - **Orders**: Place, cancel, and monitor limit orders (IOC/GTC) with automatic price crossing for IOC
-- **Bridge**: Transfer tokens from Core to EVM
+- **Bridge**: Bidirectional token transfers between Core and EVM with event-based verification
 
 #### Order Placement Features
 
@@ -288,8 +288,15 @@ const order2 = await execApi.placeIOC({
 // Bridge tokens from Core to EVM
 const bridge = await bridgeApi.coreToEvm({
   tokenSym: "HYPE",
-  amount: 10.0,
-  evmRecipient: "0x..."
+  amountHuman: "10.0"
+  // Recipient is automatically set to the same EOA address
+});
+
+// Bridge tokens from EVM to Core
+const bridge2 = await bridgeApi.evmToCore({
+  evmToken: "0x...", // EVM token address (must exist on Core)
+  amountHuman: "10.0"
+  // Recipient on Core is automatically set to the same EOA address
 });
 ```
 
@@ -500,6 +507,33 @@ pnpm --filter @amm-arb-bot/cli core:canary \
 - Same private key works for both Core and EVM (same address derivation)
 - Pair indices are zero-based in the `universe` array
 - Market data is cached for 1-2 seconds to reduce API calls
+
+## Bridge Testing
+
+### HyperCore ↔ HyperEVM Bridge
+
+Test token transfers between Core and EVM:
+
+```bash
+# Bridge tokens from Core to EVM
+pnpm exec tsx apps/cli/src/bridge-canary.ts --dir=core2evm --sym=KHYPE --amt=0.1
+
+# Bridge tokens from EVM to Core
+pnpm exec tsx apps/cli/src/bridge-canary.ts --dir=evm2core --sym=KHYPE --amt=0.1
+
+# Bridge with explicit EVM token address (for EVM→Core)
+pnpm exec tsx apps/cli/src/bridge-canary.ts --dir=evm2core --evmToken=0x... --amt=0.1
+```
+
+**Bridge Implementation Details:**
+- **Core→EVM**: Uses `spotSend` or `usdSend` (for USD-like tokens) to send tokens to Core system addresses. Recipient on EVM is the same EOA address.
+- **EVM→Core**: Uses direct `ERC20.transfer` to Core system addresses (computed from token index). Tokens must exist on Core.
+- **Verification**: Core→EVM transfers are verified using:
+  1. Transaction receipt (if `txHash` provided by SDK)
+  2. Balance hysteresis (2 consecutive reads confirming stable increase)
+  3. Event log scanning with retrospective transaction hash extraction
+- **System Addresses**: Computed deterministically from token index (big-endian), with HYPE exception at `0x2222...2222`.
+- **Event Detection**: Uses `eth_getLogs` to query Transfer events and extract transaction hashes for bridge transactions.
 
 ## Extension Points
 
