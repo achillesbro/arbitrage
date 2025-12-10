@@ -180,4 +180,41 @@ export class TokenRegistry {
   getPair(baseSymbol: string, quoteSymbol: string): PairMeta | undefined {
     return this.getPairBySymbols(baseSymbol, quoteSymbol);
   }
+
+  // New methods for orchestrator
+  getTokenBySymbol(sym: string): { index: number; name: string; szDecimals: number } | undefined {
+    const token = this.getBySymbol(sym);
+    if (!token) return undefined;
+    return { index: token.id, name: token.symbol, szDecimals: token.decimals };
+  }
+
+  pairsForBase(base: string): Array<{ index: number; base: string; quote: string; assetId: number }> {
+    const out: Array<{ index: number; base: string; quote: string; assetId: number }> = [];
+    for (const pair of this.pairsBySymbol.values()) {
+      if (pair.baseSym === base) {
+        out.push({
+          index: pair.pairIndex,
+          base: pair.baseSym,
+          quote: pair.quoteSym,
+          assetId: pair.assetId
+        });
+      }
+    }
+    return out;
+  }
+
+  pairsForSymbol(sym: string): Array<{ index: number; base: string; quote: string; assetId: number }> {
+    const out: Array<{ index: number; base: string; quote: string; assetId: number }> = [];
+    for (const pair of this.pairsBySymbol.values()) {
+      if (pair.baseSym === sym || pair.quoteSym === sym) {
+        out.push({
+          index: pair.pairIndex,
+          base: pair.baseSym,
+          quote: pair.quoteSym,
+          assetId: pair.assetId
+        });
+      }
+    }
+    return out;
+  }
 }

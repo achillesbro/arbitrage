@@ -5,7 +5,6 @@ export * from "./encodingV3.js";
 export * from "./client.js";
 export * from "./quoter.js";
 export * from "./poolChecks.js";
-export * from "./hypercoreAdapter.js";
 // Dex module exports (new system) - using explicit exports to avoid naming conflicts
 export type {
   DexFamily,

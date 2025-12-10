@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "canary": "tsx src/canary-v3.ts",
-    "core:canary": "tsx src/core-canary.ts",
+    "core:acquire:buy": "tsx src/core-acquire-canary.ts --mode=buy --target=HYPE --usd=25 --stables=USDH,USDC,USDT0,USDe",
+    "core:acquire:sell": "tsx src/core-acquire-canary.ts --mode=sell --target=HYPE --base=0.35 --stables=USDH,USDC,USDT0,USDe",
     "bridge:hype:core2evm": "tsx src/bridge-canary.ts --dir=core2evm --sym=HYPE --amt=0.1",
     "bridge:khype:evm2core": "tsx src/bridge-canary.ts --dir=evm2core --sym=KHYPE --amt=0.4"
   },

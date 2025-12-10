@@ -12,17 +12,18 @@ arbitrage/
 │   ├── core/              # Shared logic (RouterProfile, adapters, classifiers)
 │   │   ├── dex/           # EVM DEX adapters and registry
 │   │   ├── classifier/    # Pool classification and traits
-│   │   ├── abi/           # Contract ABIs
-│   │   └── hypercoreAdapter.ts  # Core integration adapter
+│   │   └── abi/           # Contract ABIs
 │   └── hypercore/         # Hyperliquid Core integration
 │       ├── registry.ts    # Token and pair registry
 │       ├── balances.ts    # Balance fetching
 │       ├── market.ts      # Market data (L2 book)
 │       ├── orders.ts      # Order placement and management
+│       ├── orchestrator.ts # Multi-hop routing and acquisition
 │       └── bridge.ts      # Core ↔ EVM bridging
 └── apps/cli/              # CLI tools for testing and execution
     ├── classify-canary.ts # EVM swap testing
-    └── core-canary.ts     # Core spot trading testing
+    ├── core-acquire-canary.ts # Core multi-hop acquisition testing
+    └── bridge-canary.ts   # Core↔EVM bridge testing
 ```
 
 ## Setup
@@ -86,20 +87,20 @@ npx tsx apps/cli/src/classify-canary.ts
 
 ### HyperCore Spot Trading Testing
 
-Test spot order placement and execution on Hyperliquid Core:
+Test multi-hop token acquisition and selling on Hyperliquid Core:
 
 ```bash
-# Buy HYPE with 10 USDC (auto-calculates price/size)
-pnpm --filter @amm-arb-bot/cli core:canary \
-  --base=HYPE --quote=USDC --side=buy --quoteAmount=10 --tif=IOC
+# Acquire tokens (handles 1-hop and 2-hop routing automatically)
+pnpm --filter @amm-arb-bot/cli core:acquire:buy \
+  --target=HYPE --usd=25
 
-# Sell HYPE for 10 USDC
-pnpm --filter @amm-arb-bot/cli core:canary \
-  --base=HYPE --quote=USDC --side=sell --quoteAmount=10 --tif=IOC
+# Sell tokens to best stable
+pnpm --filter @amm-arb-bot/cli core:acquire:sell \
+  --target=HYPE --base=0.35
 
-# Manual price/size
-pnpm --filter @amm-arb-bot/cli core:canary \
-  --base=HYPE --quote=USDC --side=buy --px=27.92 --sz=0.36 --tif=IOC
+# Custom acquisition
+pnpm exec tsx apps/cli/src/core-acquire-canary.ts \
+  --mode=buy --target=KHYPE --usd=12 --stables=USDH,USDC
 ```
 
 ## Architecture
@@ -211,10 +212,12 @@ Classification uses:
 
 #### Order Placement Features
 
-The adapter (`hypercoreAdapter.ts`) provides:
-- **Auto price crossing**: IOC orders automatically adjust to cross bid/ask
-- **Minimum value enforcement**: Ensures orders meet $10 minimum after formatting
-- **Quote-amount calculation**: Calculates size from quote amount when provided
+The orchestrator (`orchestrator.ts`) provides:
+- **Multi-hop routing**: Automatically finds 1-hop or 2-hop routes using held stables
+- **Balance-aware**: Fetches fresh balances and selects best available route
+- **Price aggression**: Configurable BPS-based price improvement for immediate fills
+- **Staleness gates**: Prevents executing stale routes with configurable mid-price drift tolerance
+- **Minimum value enforcement**: Ensures routes meet minimum notional requirements
 - **Formatting**: Automatic price/size formatting using utilities
 
 ## Usage Examples
@@ -260,44 +263,43 @@ const result = await adapter.execute({ quote, tx, plan });
 ### HyperCore Trading (Programmatic)
 
 ```typescript
-import { createHyperCoreBindings } from "@amm-arb-bot/core";
+import { acquireBaseFast, sellBaseToStableFast } from "@arb/hypercore/orchestrator";
+import { TokenRegistry, MarketData, OrderSvc, BalanceSvc, CoreHttp, endpoints } from "@arb/hypercore";
 
-// Initialize
-const { marketApi, execApi, bridgeApi } = createHyperCoreBindings("0x...", "mainnet");
+// Initialize services
+const { rest } = endpoints("mainnet");
+const http = new CoreHttp(`${rest}/info`, `${rest}/exchange`);
+const registry = new TokenRegistry(http);
+await registry.load();
+const market = new MarketData(http);
+const orders = new OrderSvc(privateKey);
+const balances = new BalanceSvc(http, registry);
 
-// Get market data
-const quote = await marketApi.bestBidAsk("HYPE", "USDC");
+// Create environment dependencies
+const deps = {
+  user: walletAddress,
+  registry,
+  market: { bestBidAsk: (pair) => market.bestBidAsk({ ...registry.requirePairBySymbols(pair.base, pair.quote) }) },
+  balances: { fetchAll: (user) => balances.fetchAll(user).then(bals => new Map(bals.map(b => [b.symbol, { free: b.free, decimals: b.decimals }]))) },
+  orders,
+  log: console.log
+};
 
-// Place order with auto-calculated price/size
-const order = await execApi.placeIOC({
-  baseSym: "HYPE",
-  quoteSym: "USDC",
-  side: "buy",
-  quoteAmount: 10  // Auto-calculates size and crosses ask for IOC
-});
+// Acquire tokens (handles 1-hop and 2-hop routing automatically)
+const result = await acquireBaseFast(
+  deps,
+  "HYPE",
+  { kind: "usd", usd: 25 }, // or { kind: "base", amount: 0.9 }
+  { preferredStables: ["USDH", "USDC"], minUsd: 10 }
+);
 
-// Or with manual price/size
-const order2 = await execApi.placeIOC({
-  baseSym: "HYPE",
-  quoteSym: "USDC",
-  side: "buy",
-  limitPx: 27.92,
-  sz: 0.36
-});
-
-// Bridge tokens from Core to EVM
-const bridge = await bridgeApi.coreToEvm({
-  tokenSym: "HYPE",
-  amountHuman: "10.0"
-  // Recipient is automatically set to the same EOA address
-});
-
-// Bridge tokens from EVM to Core
-const bridge2 = await bridgeApi.evmToCore({
-  evmToken: "0x...", // EVM token address (must exist on Core)
-  amountHuman: "10.0"
-  // Recipient on Core is automatically set to the same EOA address
-});
+// Sell tokens
+const sellResult = await sellBaseToStableFast(
+  deps,
+  "HYPE",
+  0.5,
+  { preferredStables: ["USDH", "USDC"] }
+);
 ```
 
 ### Direct HyperCore API Usage
@@ -380,11 +382,14 @@ const result = await orders.placeLimitIOC({
 - **Path encoding** - Proper encoding for multi-hop swaps (V3 path-based quoting)
 
 ### HyperCore Orders
-- **Price crossing** - IOC orders automatically cross bid/ask for immediate fills
-- **Minimum value enforcement** - Ensures orders meet $10 minimum after formatting
+- **Multi-hop routing** - Automatically finds optimal 1-hop or 2-hop routes from held stables
+- **Price aggression** - Configurable BPS-based price improvement (default: +3bps buy, -1bps sell)
+- **Staleness protection** - Validates market data freshness before executing second hop (default: 30 bps drift tolerance)
+- **Minimum value enforcement** - Ensures routes meet $10 minimum notional
 - **Rate limiting** - Automatic retry with exponential backoff (100ms → 200ms → 400ms → 800ms)
 - **Error extraction** - Structured error messages from order responses
 - **Formatting validation** - Automatic price/size formatting per Hyperliquid rules
+- **Balance checks** - Pre-flight balance validation with detailed error messages
 
 ## DEX-Specific Details
 
