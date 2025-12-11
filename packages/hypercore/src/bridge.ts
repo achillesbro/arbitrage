@@ -325,16 +325,19 @@ export class CoreEvmBridge {
         chain: wallet.chain
       });
       
-      const deadline = Date.now() + 120_000;
-      while (Date.now() < deadline) {
-        await new Promise(r => setTimeout(r, 2000));
+      // Calculate expected increase in Core token decimals
+      const expectedIncrease = strToScaledBigInt(params.amountHuman, meta.decimals);
+      
+      // Wait for balance increase using WebSocket (with HTTP fallback)
+      const result = await this.balanceSvc.waitForBalanceIncrease(
+        this.coreAccount.address,
+        meta.id,
+        expectedIncrease,
+        120_000
+      );
         
-        const after = await this.balanceSvc.fetchAll(this.coreAccount.address);
-        const nowCore = after.find(b => b.tokenId === meta.id)?.total ?? 0n;
-        
-        if (nowCore > prevCore) {
+      if (result.ok) {
           return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credited" };
-        }
       }
       
       return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credit not observed within timeout" };

@@ -51,3 +51,70 @@ export interface FillResult {
 export interface CoreBridgeResult {
   txHash: string;
 }
+
+// WebSocket types
+export interface WsSubscription {
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface WsMessage {
+  channel: string;
+  data?: unknown;
+  isSnapshot?: boolean;
+  id?: number;
+  error?: string;
+}
+
+export interface WsPostRequest {
+  method: "post";
+  id: number;
+  body: Record<string, unknown>;
+}
+
+export interface WsPostResponse extends WsMessage {
+  channel: "post";
+  id: number;
+  data?: unknown;
+  error?: string;
+}
+
+export interface WsSpotClearinghouseStateMessage extends WsMessage {
+  channel: "spotClearinghouseState";
+  data: {
+    balances?: Array<{
+      coin?: string;
+      token: number;
+      total: string;
+      hold: string;
+      entryNtl?: string;
+    }>;
+  };
+}
+
+export interface WsAllMidsMessage extends WsMessage {
+  channel: "allMids";
+  data: Record<string, string>; // "@0": "price", "@1": "price", ...
+}
+
+export interface WsL2BookMessage extends WsMessage {
+  channel: "l2Book";
+  data: {
+    coin?: string;
+    levels?: Array<[string, string]>; // [price, size]
+    time?: number;
+  };
+}
+
+export interface WsUserFillsMessage extends WsMessage {
+  channel: "userFills";
+  data: Array<{
+    oid?: number;
+    cloid?: string;
+    orderId?: string;
+    sz?: string | number;
+    px?: string | number;
+    time?: number;
+    [key: string]: unknown;
+  }>;
+}

@@ -27,10 +27,9 @@ export class TokenRegistry {
 
   constructor(private http: CoreHttp) {}
 
-  async load(): Promise<void> {
-    // spotMetaAndAssetCtxs returns: [{tokens, universe}, [assetContexts]]
-    // Use spotMeta for basic metadata (cleaner)
-    const meta = await this.http.info<any>({ type: "spotMeta" });
+  async load(spotMeta?: any): Promise<void> {
+    // Use provided spotMeta (from daemon) or fetch via HTTP
+    const meta = spotMeta ?? await this.http.info<any>({ type: "spotMeta" });
     
     // Response: { tokens: [...], universe: [...] }
     const pairsData = meta?.universe ?? [];

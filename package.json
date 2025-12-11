@@ -4,7 +4,10 @@
   "scripts": {
     "build": "pnpm -r build",
     "dev": "pnpm -r dev",
-    "canary": "pnpm --filter @amm-arb-bot/cli run canary"
+    "canary": "pnpm --filter @amm-arb-bot/cli run canary",
+    "daemon": "pnpm --filter @arb/daemon run start",
+    "daemon:dev": "LOG_LEVEL=debug pnpm --filter @arb/daemon run start",
+    "daemon:health": "node apps/daemon/health.cjs"
   },
   "devDependencies": {
     "typescript": "5.6.3"

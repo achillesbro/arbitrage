@@ -65,6 +65,8 @@ function applyAgg(px: number, bps: number, isBuy: boolean) {
   return px * f;
 }
 
+const SLIPPAGE_PCT = Number(process.env.MARKETABLE_EPS || "0.0005"); // 5 bps default
+
 /** BUY target BASE token with at most 2 hops; sources = any held stable */
 export async function acquireBaseFast(
   deps: EnvDeps,
@@ -122,38 +124,52 @@ export async function acquireBaseFast(
   log(`[acquire] One-hop candidates: ${oneHopCandidates.length > 0 ? oneHopCandidates.join(", ") : "none"}`);
 
   if (oneHopCandidates.length > 0) {
-    // choose cheapest ask
+    // Parallelize BBO lookups for all candidates
+    const bboPromises = oneHopCandidates.map(async (q) => {
+      try {
+        const { askPx } = await deps.market.bestBidAsk({ base: targetBase, quote: q });
+        return { q, askPx: isFinite(askPx) && askPx > 0 ? askPx : null };
+      } catch {
+        return { q, askPx: null };
+      }
+    });
+    const bboResults = await Promise.all(bboPromises);
+    
+    // choose cheapest ask among candidates with sufficient balance
     let best: { q: string; ask: number } | null = null;
-    for (const q of oneHopCandidates) {
-      const { askPx } = await deps.market.bestBidAsk({ base: targetBase, quote: q });
-      if (!isFinite(askPx) || askPx <= 0) continue;
+    for (const { q, askPx } of bboResults) {
+      if (askPx === null) continue;
+      
+      // Check balance before considering this candidate
+      const quoteBalance = freeHuman(bals, q);
+      const requiredQuote = targetBaseSize * askPx;
+      const usdNotional = CORE_STABLE_SET.has(q) ? quoteBalance : quoteBalance * askPx;
+      
+      // Skip if insufficient balance or notional
+      if (usdNotional < minUsd || quoteBalance + 1e-12 < requiredQuote) {
+        log(`[acquire] Skipping ${q}: need ${requiredQuote.toFixed(6)}, have ${quoteBalance.toFixed(6)}`);
+        continue;
+      }
+      
+      // Only consider if it has sufficient balance
       if (!best || askPx < best.ask) best = { q, ask: askPx };
     }
 
-    if (!best) return { error: "BOOK_UNAVAILABLE", detail: `no ask on 1-hop` };
-
+    if (best) {
     const pair = deps.registry.getPairBySymbols(targetBase, best.q);
-    if (!pair) return { error: "PAIR_MISSING", detail: `${targetBase}/${best.q}` };
-
+      if (!pair) {
+        // Fall through to two-hop
+      } else {
     const baseMeta = deps.registry.getTokenBySymbol(targetBase);
-    if (!baseMeta) return { error: "TOKEN_MISSING", detail: targetBase };
-
+        if (!baseMeta) {
+          // Fall through to two-hop
+        } else {
     const quoteBalance = freeHuman(bals, best.q);
     const requiredQuote = targetBaseSize * best.ask;
     log(`[acquire] 1-hop: need ${requiredQuote.toFixed(6)} ${best.q}, have ${quoteBalance.toFixed(6)} ${best.q}`);
     
-    // For minimum notional check: if quote is a stablecoin, USD value ≈ quote balance
-    // Otherwise, we'd need the USD price of the quote token (not implemented here)
-    const usdNotional = CORE_STABLE_SET.has(best.q) ? quoteBalance : quoteBalance * best.ask;
-    if (usdNotional < minUsd) {
-      return { error: "INSUFFICIENT_BALANCE", detail: `Need ${requiredQuote.toFixed(6)} ${best.q}, have ${quoteBalance.toFixed(6)} ${best.q} (min notional: $${minUsd})` };
-    }
-    
-    if (quoteBalance + 1e-12 < requiredQuote) {
-      return { error: "INSUFFICIENT_BALANCE", detail: `Need ${requiredQuote.toFixed(6)} ${best.q}, have ${quoteBalance.toFixed(6)} ${best.q}` };
-    }
-
-    const lim = applyAgg(best.ask, ag1, /*isBuy*/ true);
+    // Use marketable limit: ask * (1 + ε) for buys
+    const lim = best.ask * (1 + SLIPPAGE_PCT);
 
     const res = await deps.orders.placeLimitIOC({
       assetId: pair.assetId,
@@ -166,7 +182,9 @@ export async function acquireBaseFast(
 
     if (!res.ok || !res.orderId) return { error: "IOC_REJECTED", detail: res.err ?? "unknown" };
 
-    const fill = await deps.orders.waitFill(res.orderId, fillTimeoutMs);
+    // Check if we got immediate fill from placement response
+    const immediateFill = (res as any).immediateFill;
+    const fill = immediateFill || await deps.orders.waitFill(res.orderId, fillTimeoutMs);
     if (!fill) return { error: "FILL_TIMEOUT", hop: 1 };
 
     return {
@@ -174,15 +192,30 @@ export async function acquireBaseFast(
       hops: 1,
       fills: [{ pair: `${targetBase}/${best.q}`, side: "buy", base: fill.filledSz, px: fill.avgPx }]
     };
+        }
+      }
+    }
+    // If no one-hop candidate had sufficient balance, fall through to two-hop
+    log(`[acquire] No one-hop candidate with sufficient balance, trying two-hop`);
   }
 
   // 5) Two-hop: choose final quote Q by cost, and a source S you hold with direct edge S↔Q
   type Candidate = { Q: string; ask: number };
 
+  // Parallelize BBO lookups for all quotes
+  const quoteBboPromises = Array.from(quotes).map(async (q) => {
+    try {
+      const { askPx } = await deps.market.bestBidAsk({ base: targetBase, quote: q });
+      return { Q: q, ask: isFinite(askPx) && askPx > 0 ? askPx : null };
+    } catch {
+      return { Q: q, ask: null };
+    }
+  });
+  const quoteBboResults = await Promise.all(quoteBboPromises);
+
   const Qcands: Candidate[] = [];
-  for (const q of quotes) {
-    const { askPx } = await deps.market.bestBidAsk({ base: targetBase, quote: q });
-    if (isFinite(askPx) && askPx > 0) Qcands.push({ Q: q, ask: askPx });
+  for (const { Q, ask } of quoteBboResults) {
+    if (ask !== null) Qcands.push({ Q, ask });
   }
 
   if (Qcands.length === 0) return { error: "BOOK_UNAVAILABLE", detail: "no asks for any quote" };
@@ -216,7 +249,8 @@ export async function acquireBaseFast(
       const baseMeta = deps.registry.getTokenBySymbol(targetBase);
       if (!baseMeta) continue;
 
-      const lim2 = applyAgg(h2Plan.vwap, ag2, true);
+      // Use marketable limit for hop 2
+      const lim2 = h2Plan.vwap * (1 + SLIPPAGE_PCT);
 
       const res2 = await deps.orders.placeLimitIOC({
         assetId: pair2.assetId,
@@ -230,7 +264,8 @@ export async function acquireBaseFast(
       if (!res2.ok || !res2.orderId)
         return { error: "IOC_REJECTED", hop: 2, detail: res2.err ?? "unknown" };
 
-      const fill2 = await deps.orders.waitFill(res2.orderId, fillTimeoutMs);
+      const immediateFill2 = (res2 as any).immediateFill;
+      const fill2 = immediateFill2 || await deps.orders.waitFill(res2.orderId, fillTimeoutMs);
       if (!fill2) return { error: "FILL_TIMEOUT", hop: 2 };
 
       return {
@@ -304,7 +339,8 @@ export async function acquireBaseFast(
     const baseMeta1 = deps.registry.getTokenBySymbol(h1Base);
     if (!baseMeta1) continue;
 
-    const lim1 = applyAgg(h1Vwap, ag1, h1SideBuyBase);
+    // Use marketable limit for hop 1
+    const lim1 = h1SideBuyBase ? h1Vwap * (1 + SLIPPAGE_PCT) : h1Vwap * (1 - SLIPPAGE_PCT);
 
     const res1 = await deps.orders.placeLimitIOC({
       assetId: pair1.assetId,
@@ -318,7 +354,8 @@ export async function acquireBaseFast(
     if (!res1.ok || !res1.orderId)
       return { error: "IOC_REJECTED", hop: 1, detail: res1.err ?? "unknown" };
 
-    const fill1 = await deps.orders.waitFill(res1.orderId, fillTimeoutMs);
+    const immediateFill1 = (res1 as any).immediateFill;
+    const fill1 = immediateFill1 || await deps.orders.waitFill(res1.orderId, fillTimeoutMs);
     if (!fill1) return { error: "FILL_TIMEOUT", hop: 1 };
 
     // Infer Q received
@@ -338,7 +375,8 @@ export async function acquireBaseFast(
     const baseMeta2 = deps.registry.getTokenBySymbol(targetBase);
     if (!baseMeta2) continue;
 
-    const lim2 = applyAgg(latest.askPx, ag2, true);
+    // Use marketable limit for hop 2
+    const lim2 = latest.askPx * (1 + SLIPPAGE_PCT);
     const baseTarget2 = Math.min(targetBaseSize, qReceived / Math.max(latest.askPx, 1e-12));
 
     const res2 = await deps.orders.placeLimitIOC({
@@ -353,7 +391,8 @@ export async function acquireBaseFast(
     if (!res2.ok || !res2.orderId)
       return { error: "IOC_REJECTED", hop: 2, detail: res2.err ?? "unknown" };
 
-    const fill2 = await deps.orders.waitFill(res2.orderId, fillTimeoutMs);
+    const immediateFill2 = (res2 as any).immediateFill;
+    const fill2 = immediateFill2 || await deps.orders.waitFill(res2.orderId, fillTimeoutMs);
     if (!fill2) return { error: "FILL_TIMEOUT", hop: 2 };
 
     return {
@@ -423,7 +462,8 @@ export async function sellBaseToStableFast(
   const baseMeta = deps.registry.getTokenBySymbol(base);
   if (!baseMeta) return { error: "TOKEN_MISSING", detail: base };
 
-  const lim = applyAgg(best.bid, ag, /*isBuy*/ false);
+    // Use marketable limit: bid * (1 - ε) for sells
+    const lim = best.bid * (1 - SLIPPAGE_PCT);
 
   const res = await deps.orders.placeLimitIOC({
     assetId: pair.assetId,
@@ -436,7 +476,8 @@ export async function sellBaseToStableFast(
 
   if (!res.ok || !res.orderId) return { error: "IOC_REJECTED", detail: res.err ?? "unknown" };
 
-  const fill = await deps.orders.waitFill(res.orderId, fillTimeoutMs);
+  const immediateFill = (res as any).immediateFill;
+  const fill = immediateFill || await deps.orders.waitFill(res.orderId, fillTimeoutMs);
   if (!fill) return { error: "FILL_TIMEOUT" };
 
   return {

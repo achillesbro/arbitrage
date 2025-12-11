@@ -21,13 +21,18 @@
   },
   "dependencies": {
     "@nktkas/hyperliquid": "^0.29.1",
+    "https-proxy-agent": "^7.0.6",
+    "pino": "^10.1.0",
     "undici": "^6.19.8",
+    "uuid": "^13.0.0",
     "viem": "2.39.3",
     "ws": "^8.18.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/uuid": "^11.0.0",
+    "@types/ws": "^8.5.13",
     "@vitest/ui": "^2.1.8",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
