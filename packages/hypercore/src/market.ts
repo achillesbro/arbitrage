@@ -176,4 +176,38 @@ export class MarketData {
       throw new MarketDataError(`Failed to fetch market data: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+
+  /**
+   * Get best bid/ask by symbol pair (with daemon fallback).
+   * This method handles the routing logic: tries daemon first, then falls back to HTTP.
+   */
+  async bestBidAskBySymbols(
+    base: string,
+    quote: string,
+    registry: { requirePairBySymbols: (base: string, quote: string) => { baseId: number; quoteId: number; pairIndex: number } }
+  ): Promise<{ bidPx: number; askPx: number; midPx: number }> {
+    // Try daemon first if available
+    if (this.daemon && this.daemon.isConnected) {
+      try {
+        const bbo = await this.daemon.getBBOForPair(base, quote);
+        if (bbo) {
+          return { bidPx: bbo.bid, askPx: bbo.ask, midPx: (bbo.bid + bbo.ask) / 2 };
+        }
+      } catch (e) {
+        // Fall through to HTTP path
+        if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
+          console.log(JSON.stringify({ event: "bbo_lookup_error", pair: `${base}/${quote}`, error: String(e) }));
+        }
+      }
+    }
+
+    // Fall back to HTTP path
+    const pairMeta = registry.requirePairBySymbols(base, quote);
+    const bba = await this.bestBidAsk({
+      baseId: pairMeta.baseId,
+      quoteId: pairMeta.quoteId,
+      pairIndex: pairMeta.pairIndex
+    });
+    return { bidPx: bba.bidPx, askPx: bba.askPx, midPx: bba.midPx };
+  }
 }

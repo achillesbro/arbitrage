@@ -162,4 +162,25 @@ export class DaemonClient {
   async cancelOrder(params: { signedPayload: any }) {
     return this.call("cancelOrder", params);
   }
+
+  /**
+   * Wait for daemon to be ready (connected, subscriptions ready, meta ready).
+   * Returns true when ready, false if timeout.
+   */
+  async waitForReady(timeoutMs = 1000): Promise<boolean> {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const h = await this.call("health");
+        const mi = await this.metaInfo();
+        if (h?.connected && h?.subsReady && mi?.ready) {
+          return true;
+        }
+      } catch {
+        // Continue waiting
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
+  }
 }

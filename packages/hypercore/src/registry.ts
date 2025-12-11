@@ -216,4 +216,27 @@ export class TokenRegistry {
     }
     return out;
   }
+
+  /**
+   * Load registry with daemon fallback.
+   * Tries daemon first if available, falls back to HTTP.
+   */
+  async loadWithDaemon(daemon?: { getSpotMeta: () => Promise<any> }): Promise<void> {
+    if (daemon) {
+      try {
+        const spotMeta = await daemon.getSpotMeta();
+        if (spotMeta) {
+          await this.load(spotMeta);
+          return;
+        }
+      } catch (e) {
+        // Fall through to HTTP
+        if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
+          console.log(JSON.stringify({ event: "registry_fallback_http", reason: "error", error: String(e) }));
+        }
+      }
+    }
+    // Fallback to HTTP
+    await this.load();
+  }
 }

@@ -175,6 +175,17 @@ export class OrderSvc {
   }
 
   /**
+   * Place order with automatic routing: daemon if available and enabled, otherwise HTTP.
+   * This is the main entry point that handles routing logic.
+   */
+  async placeLimitIOCAuto(p: PlaceLimitParams, useDaemon: boolean = false): Promise<PlaceResult> {
+    if (useDaemon && this.daemon && this.daemon.isConnected) {
+      return this.placeLimitIOCViaDaemon(p);
+    }
+    return this.placeLimitIOC(p);
+  }
+
+  /**
    * Place order via daemon (WS/HTTP) with client-side signing.
    * This method handles all the business logic: action building, signing, and daemon submission.
    * Falls back to HTTP path if signing fails (signer not accessible).

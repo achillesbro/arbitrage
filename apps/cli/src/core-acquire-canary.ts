@@ -39,28 +39,6 @@ function parseArgs() {
 }
 
 // Loaders
-async function loadRegistry(): Promise<TokenRegistry & ITokenRegistry> {
-  const { rest } = endpoints("mainnet");
-  const infoUrl = `${rest}/info`;
-  const exchangeUrl = `${rest}/exchange`;
-  const httpc = new CoreHttp(infoUrl, exchangeUrl);
-  const registry = new TokenRegistry(httpc);
-  await registry.load();
-  return registry as TokenRegistry & ITokenRegistry;
-}
-
-async function loadRegistryFromDaemon(daemon: Awaited<ReturnType<typeof getDaemon>>): Promise<TokenRegistry & ITokenRegistry> {
-  // Still load registry normally - daemon is used for BBO lookups, not registry structure
-  // The registry structure is needed for pair metadata lookups
-  const { rest } = endpoints("mainnet");
-  const infoUrl = `${rest}/info`;
-  const exchangeUrl = `${rest}/exchange`;
-  const httpc = new CoreHttp(infoUrl, exchangeUrl);
-  const registry = new TokenRegistry(httpc);
-  await registry.load();
-  return registry as TokenRegistry & ITokenRegistry;
-}
-
 function createWebSocket(): CoreWebSocket {
   const { ws } = endpoints("mainnet");
   const wsClient = new CoreWebSocket(ws);
@@ -114,33 +92,8 @@ function loadMarket(registry: TokenRegistry, ws?: CoreWebSocket, daemon?: Awaite
 
   return {
     async bestBidAsk(pair: { base: string; quote: string }) {
-      // Try daemon first if available
-      if (daemon) {
-        try {
-          const bboStart = performance.now();
-          const bbo = await daemon.getBBOForPair(pair.base, pair.quote);
-          const bboDuration = performance.now() - bboStart;
-          if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
-            console.log(JSON.stringify({ event: "bbo_lookup", pair: `${pair.base}/${pair.quote}`, duration_ms: bboDuration, hasBbo: !!bbo }));
-          }
-          if (bbo) {
-            return { bidPx: bbo.bid, askPx: bbo.ask, midPx: (bbo.bid + bbo.ask) / 2 };
-          }
-        } catch (e) {
-          if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
-            console.log(JSON.stringify({ event: "bbo_lookup_error", pair: `${pair.base}/${pair.quote}`, error: String(e) }));
-          }
-          // Fall through to market service
-        }
-      }
-      
-      const pairMeta = registry.requirePairBySymbols(pair.base, pair.quote);
-      const bba = await market.bestBidAsk({
-        baseId: pairMeta.baseId,
-        quoteId: pairMeta.quoteId,
-        pairIndex: pairMeta.pairIndex
-      });
-      return { bidPx: bba.bidPx, askPx: bba.askPx, midPx: bba.midPx };
+      // Use core method that handles daemon fallback
+      return market.bestBidAskBySymbols(pair.base, pair.quote, registry);
     }
   };
 }
@@ -179,32 +132,12 @@ function loadOrderSvc(ws?: CoreWebSocket, daemon?: Awaited<ReturnType<typeof get
       szDecimals: number;
       tif: "IOC" | "GTC";
     }) {
-      // If daemon submission is requested and daemon is available, use it
-      if (SUBMIT_VIA_DAEMON && daemon) {
-        return orderSvc.placeLimitIOCViaDaemon(params);
-      }
-      
-      // Normal HTTP path
-      return orderSvc.placeLimitIOC(params);
+      // Use core method that handles routing automatically
+      return orderSvc.placeLimitIOCAuto(params, SUBMIT_VIA_DAEMON);
     },
     async waitFill(orderId: string, timeoutMs?: number) {
-      // Try daemon first for hot-path latency
-      if (daemon) {
-        try {
-          const orderIdNum = Number(orderId);
-          if (Number.isFinite(orderIdNum)) {
-            const result = await daemon.call("waitFill", { orderId: orderIdNum, timeoutMs: timeoutMs ?? 60000 });
-            return {
-              filledSz: result.filledSz,
-              avgPx: result.avgPx,
-              ts: Date.now() // Use current time if not provided
-            };
-          }
-        } catch {
-          // Fall through to order service
-        }
-      }
-      return orderSvc.waitFill(orderId, timeoutMs ?? 5000);
+      // Use core method that handles daemon fallback
+      return orderSvc.waitFill(orderId, timeoutMs);
     }
   };
 }
@@ -238,56 +171,21 @@ function getUserAddress(): string {
     if (daemon) {
       performance.mark("daemon_connected");
       measure("daemon_connect", "start", "daemon_connect");
-      // Wait for meta and subscription readiness
-      for (let i = 0; i < 20; i++) {
-        const h = await daemon.call("health");
-        const mi = await daemon.metaInfo();
-        if (h?.connected && h?.subsReady && mi?.ready) break;
-        await new Promise((r) => setTimeout(r, 50));
-      }
+      // Wait for daemon readiness using core method
+      await daemon.waitForReady(1000);
     }
   }
 
   mark("registry_load");
-  let registry: TokenRegistry & ITokenRegistry;
-  if (useDaemon && daemon) {
-    // Try to get spotMeta from daemon to skip HTTP call
-    try {
-      const metaStart = performance.now();
-      const spotMeta = await daemon.getSpotMeta();
-      const metaDuration = performance.now() - metaStart;
-      console.log(JSON.stringify({ event: "registry_meta_fetch", duration_ms: metaDuration, hasData: !!spotMeta, type: typeof spotMeta }));
-      if (spotMeta) {
-        // Load registry using daemon's cached spotMeta (no HTTP call)
-        const { rest } = endpoints("mainnet");
-        const infoUrl = `${rest}/info`;
-        const exchangeUrl = `${rest}/exchange`;
-        const httpc = new CoreHttp(infoUrl, exchangeUrl);
-        const reg = new TokenRegistry(httpc);
-        const parseStart = performance.now();
-        await reg.load(spotMeta);
-        const parseDuration = performance.now() - parseStart;
-        if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
-          console.log(JSON.stringify({ event: "registry_parse", duration_ms: parseDuration }));
-        }
-        registry = reg as TokenRegistry & ITokenRegistry;
-      } else {
-        if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
-          console.log(JSON.stringify({ event: "registry_fallback_http", reason: "no_meta" }));
-        }
-        // Fallback to normal HTTP load
-        registry = await loadRegistry();
-      }
-    } catch (e) {
-      if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
-        console.log(JSON.stringify({ event: "registry_fallback_http", reason: "error", error: String(e) }));
-      }
-      // Fallback to normal HTTP load
-      registry = await loadRegistry();
-    }
-  } else {
-    registry = await loadRegistry();
-  }
+  const { rest } = endpoints("mainnet");
+  const infoUrl = `${rest}/info`;
+  const exchangeUrl = `${rest}/exchange`;
+  const httpc = new CoreHttp(infoUrl, exchangeUrl);
+  const registry = new TokenRegistry(httpc);
+  
+  // Use core method that handles daemon fallback
+  await registry.loadWithDaemon(daemon ?? undefined);
+  const registryTyped = registry as TokenRegistry & ITokenRegistry;
   measure("registry_load", "start", "registry_load");
   
   // Create shared WebSocket client (fallback if no daemon)
@@ -300,9 +198,9 @@ function getUserAddress(): string {
   
   const env: EnvDeps = {
     user: getUserAddress(),
-    registry,
-    market: loadMarket(registry, ws, daemon),
-    balances: loadBalanceSvc(registry, ws, daemon),
+    registry: registryTyped,
+    market: loadMarket(registryTyped, ws, daemon),
+    balances: loadBalanceSvc(registryTyped, ws, daemon),
     orders: loadOrderSvc(ws, daemon),
     log: quiet ? () => {} : (msg: string) => log.info({ msg })
   };
