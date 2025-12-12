@@ -166,8 +166,8 @@ export function makeUniV2EvmAdapter(clients: { publicClient: PublicClient; walle
       const profileKey = plan.familyKey;
       const quoteStartTime = Date.now();
 
-      // Factory validation
-      if (profile.factory && plan.pool) {
+      // Factory validation (skip if plan.skipFactoryValidation is true)
+      if (profile.factory && plan.pool && !plan.skipFactoryValidation) {
         await rl();
         let token0: Address, token1: Address;
         try {
@@ -314,11 +314,14 @@ export function makeUniV2EvmAdapter(clients: { publicClient: PublicClient; walle
         deadline: Number(BigInt(Math.floor(Date.now() / 1000) + (plan.deadlineSec ?? DEFAULT_DEADLINE_SEC))),
         slippageBpsApplied: (planned.execMeta?.telemetry as any)?.slippageBpsApplied || 100,
         minOut: quote.minOut.toString(),
-        amountOutQuoted: quote.amountOut.toString()
+        amountOutQuoted: quote.amountOut.toString(),
+        skipApprovalCheck: !!plan.skipApprovalCheck,
+        skipSimulation: !!plan.skipSimulation
       };
       console.log('[TELEMETRY] execute (pre):', JSON.stringify(preTelemetry, null, 2));
 
-      // Ensure approval
+      // Ensure approval (skip if plan.skipApprovalCheck is true)
+      if (!plan.skipApprovalCheck) {
       await ensureApproval({
         publicClient,
         walletClient,
@@ -327,8 +330,10 @@ export function makeUniV2EvmAdapter(clients: { publicClient: PublicClient; walle
         spender: tx.to,
         amount: plan.amount
       });
+      }
 
-      // Optional simulation (non-fatal)
+      // Optional simulation (skip if plan.skipSimulation is true)
+      if (!plan.skipSimulation) {
       await trySimulate({
         publicClient,
         to: tx.to,
@@ -336,15 +341,26 @@ export function makeUniV2EvmAdapter(clients: { publicClient: PublicClient; walle
         account: plan.recipient,
         value: tx.value
       });
+      }
 
-      // Execute
-      const hash = await walletClient.sendTransaction({
+      // Execute - use prefetched nonce/gas if available
+      const txParams: any = {
         to: tx.to,
         data: tx.data,
         value: tx.value ?? 0n,
         account: walletClient.account,
         chain: walletClient.chain
-      });
+      };
+      
+      if (plan.prefetchedNonce !== undefined) {
+        txParams.nonce = plan.prefetchedNonce;
+      }
+      if (plan.prefetchedGasPrice !== undefined) {
+        txParams.maxFeePerGas = plan.prefetchedGasPrice;
+        txParams.maxPriorityFeePerGas = plan.prefetchedPriorityFee ?? 1_000_000_000n;
+      }
+      
+      const hash = await walletClient.sendTransaction(txParams);
 
       // Post-execute telemetry
       const postTelemetry = { ...preTelemetry, txHash: hash };

@@ -54,6 +54,9 @@ importers:
       uuid:
         specifier: ^13.0.0
         version: 13.0.0
+      viem:
+        specifier: 2.39.3
+        version: 2.39.3(typescript@5.9.3)(zod@3.23.8)
       ws:
         specifier: ^8.18.0
         version: 8.18.3

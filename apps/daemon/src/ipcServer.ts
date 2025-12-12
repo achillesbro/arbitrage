@@ -4,6 +4,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { v4 as uuid } from "uuid";
 import { DaemonState } from "./state.js";
+import { EvmWsState } from "./evmWsState.js";
 import { log } from "@arb/hypercore";
 
 export type IpcEnv = {
@@ -12,7 +13,7 @@ export type IpcEnv = {
   token: string;
 };
 
-export async function startIpc(state: DaemonState): Promise<IpcEnv> {
+export async function startIpc(state: DaemonState, evmWsState?: EvmWsState | null): Promise<IpcEnv> {
   const user = process.env.USER || "user";
   const dir = `/tmp/hyperswap-${user}`;
   
@@ -37,7 +38,7 @@ export async function startIpc(state: DaemonState): Promise<IpcEnv> {
       }
     } catch {}
     
-    const unixServer = createServer(state, token);
+    const unixServer = createServer(state, token, evmWsState);
     
     unixServer.on("error", (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE" || err.code === "EACCES" || err.code === "EPERM") {
@@ -81,7 +82,7 @@ export async function startIpc(state: DaemonState): Promise<IpcEnv> {
     let tcpErrorCode: string | null = null;
     
     try {
-      const tcpServer = createServer(state, token);
+      const tcpServer = createServer(state, token, evmWsState);
       
       tcpServer.on("error", (err: NodeJS.ErrnoException) => {
         tcpErrorCode = err.code || null;
@@ -151,7 +152,7 @@ function writeDiscovery(opts: { unixSocketPath?: string; tcpPort?: number; token
   }
 }
 
-function createServer(state: DaemonState, token: string) {
+function createServer(state: DaemonState, token: string, evmWsState?: EvmWsState | null) {
   const server = net.createServer((socket) => {
     socket.setNoDelay(true);
     let buf = "";
@@ -163,7 +164,7 @@ function createServer(state: DaemonState, token: string) {
         const line = buf.slice(0, idx);
         buf = buf.slice(idx + 1);
         if (!line.trim()) continue;
-        handleLine(line, socket, state, token).catch((e) => {
+        handleLine(line, socket, state, token, evmWsState).catch((e) => {
           log.error({ err: e }, "ipc_line_handler_error");
         });
       }
@@ -186,7 +187,7 @@ function reply(socket: net.Socket, id: string, ok: boolean, payload: any): void 
   socket.write(response + "\n");
 }
 
-async function handleLine(line: string, socket: net.Socket, state: DaemonState, token: string): Promise<void> {
+async function handleLine(line: string, socket: net.Socket, state: DaemonState, token: string, evmWsState?: EvmWsState | null): Promise<void> {
   let req: any;
   try {
     req = JSON.parse(line);
@@ -204,9 +205,108 @@ async function handleLine(line: string, socket: net.Socket, state: DaemonState, 
   try {
     switch (req.method) {
       case "health": {
-        const health = state.health();
-        return reply(socket, id, true, health);
+        const coreHealth = state.health();
+        const evmHealth = evmWsState?.health() ?? null;
+        return reply(socket, id, true, { core: coreHealth, evm: evmHealth });
       }
+
+      // ==================== EVM WS Methods ====================
+      
+      case "evmHealth": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        return reply(socket, id, true, evmWsState.health());
+      }
+
+      case "evmWaitForTx": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const { hash, timeoutMs } = req.params ?? {};
+        if (!hash) {
+          return reply(socket, id, false, "missing_hash");
+        }
+        evmWsState.waitForTx(hash as `0x${string}`, Number(timeoutMs) || 30000)
+          .then((result) => reply(socket, id, true, {
+            receipt: {
+              blockNumber: result.receipt.blockNumber.toString(),
+              transactionHash: result.receipt.transactionHash,
+              status: result.receipt.status,
+              gasUsed: result.receipt.gasUsed.toString(),
+            },
+            confirmTime: result.confirmTime,
+          }))
+          .catch((e: any) => reply(socket, id, false, e?.message ?? String(e)));
+        return;
+      }
+
+      case "evmGetGasPrice": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const gasData = evmWsState.getCachedGasPrice();
+        if (!gasData) {
+          return reply(socket, id, false, "gas_price_not_available");
+        }
+        return reply(socket, id, true, {
+          baseFee: gasData.baseFee.toString(),
+          gasPrice: gasData.gasPrice.toString(),
+          age: gasData.age,
+        });
+      }
+
+      case "evmGetNextNonce": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const { address } = req.params ?? {};
+        if (!address) {
+          return reply(socket, id, false, "missing_address");
+        }
+        evmWsState.getNextNonce(address as `0x${string}`)
+          .then((nonce) => reply(socket, id, true, { nonce }))
+          .catch((e: any) => reply(socket, id, false, e?.message ?? String(e)));
+        return;
+      }
+
+      case "evmMarkTxSent": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const { address } = req.params ?? {};
+        if (!address) {
+          return reply(socket, id, false, "missing_address");
+        }
+        evmWsState.markTxSent(address as `0x${string}`);
+        return reply(socket, id, true, { ok: true });
+      }
+
+      case "evmMarkTxConfirmed": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const { address, confirmedNonce } = req.params ?? {};
+        if (!address || confirmedNonce === undefined) {
+          return reply(socket, id, false, "missing_params");
+        }
+        evmWsState.markTxConfirmed(address as `0x${string}`, Number(confirmedNonce));
+        return reply(socket, id, true, { ok: true });
+      }
+
+      case "evmResetNonce": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const { address } = req.params ?? {};
+        if (!address) {
+          return reply(socket, id, false, "missing_address");
+        }
+        evmWsState.resetNonceCache(address as `0x${string}`);
+        return reply(socket, id, true, { ok: true });
+      }
+
+      // ==================== Core Methods ====================
 
       case "getBestBidAsk": {
         const { coinId } = req.params ?? {};

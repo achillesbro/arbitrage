@@ -1,4 +1,26 @@
-import type { RouterProfile } from './types.js';
+import type { RouterProfile, Address } from './types.js';
+
+/**
+ * Get all unique router addresses from known profiles
+ * Useful for pre-approving tokens
+ */
+export function getAllRouterAddresses(): Address[] {
+  const routers = new Set<string>();
+  
+  for (const profile of ROUTER_PROFILES) {
+    // Skip generic/placeholder profiles
+    if (profile.router === '0x0000000000000000000000000000000000000000') continue;
+    
+    routers.add(profile.router.toLowerCase());
+    
+    // Also add execution router if different
+    if (profile.meta?.executionRouter) {
+      routers.add((profile.meta.executionRouter as string).toLowerCase());
+    }
+  }
+  
+  return [...routers] as Address[];
+}
 
 export const ROUTER_PROFILES: RouterProfile[] = [
   {

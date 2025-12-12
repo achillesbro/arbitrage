@@ -18,7 +18,7 @@ export type {
   EncodedSwap,
   DexAdapter
 } from "./dex/types.js";
-export { getProfileByKey, ROUTER_PROFILES } from "./dex/registry.js";
+export { getProfileByKey, ROUTER_PROFILES, getAllRouterAddresses } from "./dex/registry.js";
 export { getLockedProfile, setLockedProfile, clearProfileLock } from "./dex/profileLock.js";
 export { applySlippage as applySlippageDex, RISK, DEFAULT_DEADLINE_SEC, DEFAULT_SLIPPAGE_BPS, applySlippageOut } from "./dex/policy.js";
 export { adapterFromProfile, getExecutionAdapter } from "./dex/utils.js";
@@ -32,4 +32,35 @@ export type { Family, PoolTraits } from "./classifier/types.js";
 export { classifyPool } from "./classifier/index.js";
 export { fetchPairsByToken, fetchPairLatest } from "./classifier/dexscreen.js";
 export { makeProbeClient, tryV3, tryAlgebra, trySolidly, tryV2 } from "./classifier/probes.js";
+// EVM helpers
+export { ensureApproval, trySimulate } from "./evm/helpers.js";
+export { waitForTxWs, WsConfirmClient } from "./evm/wsConfirm.js";
+export type { WsConfirmOptions, WsConfirmResult } from "./evm/wsConfirm.js";
+// Approval cache
+export { 
+  isApprovalCached, 
+  cacheApproval, 
+  getCachedSpenders, 
+  clearApprovalCache,
+  preApproveToken,
+  needsApproval 
+} from "./evm/approvalCache.js";
+// Arbitrage helpers
+export {
+  encodeV3SwapTuple,
+  encodeV3SwapFlat,
+  encodeV2Swap,
+  encodeAlgebraSwap,
+  encodeSolidlySwap,
+  encodeSwapForRouter,
+  getRouterType,
+  ROUTER_TYPES,
+} from "./arb/encodeArbSwap.js";
+export type {
+  V3SwapParams,
+  V2SwapParams,
+  AlgebraSwapParams,
+  SolidlySwapParams,
+  RouterType,
+} from "./arb/encodeArbSwap.js";
 

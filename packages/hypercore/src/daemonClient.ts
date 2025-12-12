@@ -173,7 +173,7 @@ export class DaemonClient {
       try {
         const h = await this.call("health");
         const mi = await this.metaInfo();
-        if (h?.connected && h?.subsReady && mi?.ready) {
+        if (h?.core?.connected && h?.core?.subsReady && mi?.ready) {
           return true;
         }
       } catch {
@@ -182,5 +182,104 @@ export class DaemonClient {
       await new Promise((r) => setTimeout(r, 50));
     }
     return false;
+  }
+
+  // ==================== EVM WS Methods ====================
+
+  /**
+   * Get EVM WS health status
+   */
+  async evmHealth(): Promise<{
+    connected: boolean;
+    lastError: string | null;
+    lastBlockNumber: string;
+    lastBlockAge: number;
+    pendingTx: number;
+    stats: { blocksReceived: number; txConfirmed: number; avgConfirmTime: number; wsReconnects: number };
+  } | null> {
+    try {
+      return await this.call("evmHealth");
+    } catch (e: any) {
+      if (e?.message === "evm_ws_not_configured") {
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Wait for EVM transaction confirmation via hot WS connection
+   * Much faster than cold WS or HTTP polling
+   */
+  async evmWaitForTx(hash: `0x${string}`, timeoutMs = 30000): Promise<{
+    receipt: {
+      blockNumber: string;
+      transactionHash: string;
+      status: string;
+      gasUsed: string;
+    };
+    confirmTime: number;
+  }> {
+    return this.call("evmWaitForTx", { hash, timeoutMs });
+  }
+
+  /**
+   * Check if EVM WS is available and connected
+   */
+  async isEvmWsReady(): Promise<boolean> {
+    try {
+      const health = await this.evmHealth();
+      return health?.connected ?? false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Get cached gas price from daemon (from WS newHeads)
+   * Returns null if not available or stale
+   */
+  async evmGetGasPrice(): Promise<{
+    baseFee: string;
+    gasPrice: string;
+    age: number;
+  } | null> {
+    try {
+      return await this.call("evmGetGasPrice");
+    } catch (e: any) {
+      if (e?.message === "gas_price_not_available" || e?.message === "evm_ws_not_configured") {
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Get next nonce for an address (uses daemon's cached nonce + pending tx count)
+   */
+  async evmGetNextNonce(address: `0x${string}`): Promise<number> {
+    const result = await this.call("evmGetNextNonce", { address });
+    return result.nonce;
+  }
+
+  /**
+   * Mark that a tx has been sent (so daemon can track pending nonces)
+   */
+  async evmMarkTxSent(address: `0x${string}`): Promise<void> {
+    await this.call("evmMarkTxSent", { address });
+  }
+
+  /**
+   * Mark that a tx has been confirmed (update daemon's nonce cache)
+   */
+  async evmMarkTxConfirmed(address: `0x${string}`, confirmedNonce: number): Promise<void> {
+    await this.call("evmMarkTxConfirmed", { address, confirmedNonce });
+  }
+
+  /**
+   * Reset nonce cache for an address (after errors)
+   */
+  async evmResetNonce(address: `0x${string}`): Promise<void> {
+    await this.call("evmResetNonce", { address });
   }
 }

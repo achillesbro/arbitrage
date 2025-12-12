@@ -75,6 +75,14 @@ export type SwapPlan = {
   deadlineSec?: number;            // e.g. 60
   slippageBps?: number;            // default from policy
   allowSpotFallback?: boolean;     // default from policy
+  // fast mode flags (skip redundant checks for known-good swaps):
+  skipFactoryValidation?: boolean; // skip factory.getPool() check (use if profile is locked)
+  skipApprovalCheck?: boolean;     // skip allowance check (use if pre-approved)
+  skipSimulation?: boolean;        // skip eth_call simulation (use with caution)
+  // pre-fetched execution hints (from daemon, saves RPC calls):
+  prefetchedNonce?: number;        // use instead of fetching from chain
+  prefetchedGasPrice?: bigint;     // maxFeePerGas (EIP-1559)
+  prefetchedPriorityFee?: bigint;  // maxPriorityFeePerGas (EIP-1559)
 };
 
 export type SwapQuote = {
