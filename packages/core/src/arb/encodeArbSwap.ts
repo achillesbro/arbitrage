@@ -34,6 +34,7 @@ export interface V2SwapParams {
 export interface AlgebraSwapParams {
   tokenIn: Address;
   tokenOut: Address;
+  deployer: Address;              // Algebra-specific: pool deployer address (usually 0x0)
   recipient: Address;             // Should be arb contract address
   amountIn: bigint;
   amountOutMinimum: bigint;
@@ -125,6 +126,7 @@ const ALGEBRA_ROUTER_ABI = [
       components: [
         { name: 'tokenIn', type: 'address' },
         { name: 'tokenOut', type: 'address' },
+        { name: 'deployer', type: 'address' },    // Required for Algebra!
         { name: 'recipient', type: 'address' },
         { name: 'deadline', type: 'uint256' },
         { name: 'amountIn', type: 'uint256' },
@@ -271,6 +273,7 @@ export function encodeAlgebraSwap(params: AlgebraSwapParams): `0x${string}` {
     args: [{
       tokenIn: params.tokenIn,
       tokenOut: params.tokenOut,
+      deployer: params.deployer,  // Required for Algebra routers!
       recipient: params.recipient,
       deadline: params.deadline ?? getDeadline(),
       amountIn: params.amountIn,

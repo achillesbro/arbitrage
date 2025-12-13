@@ -8,17 +8,24 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════════╗
- * ║                         SIMPLE ARBITRAGE CONTRACT                             ║
+ * ║                         SIMPLE ARBITRAGE CONTRACT v2                         ║
  * ╠══════════════════════════════════════════════════════════════════════════════╣
  * ║  Purpose: Execute atomic two-leg arbitrage between DEX pools                  ║
  * ║  Supports: UniV2, UniV3, Solidly, Algebra routers                            ║
  * ║  Chain: HyperEVM (Chain ID: 999)                                             ║
  * ╠══════════════════════════════════════════════════════════════════════════════╣
+ * ║  v2 CHANGES:                                                                  ║
+ * ║  - Added `allowLoss` parameter for testing unprofitable trades               ║
+ * ║  - Added `paused` state with emergency stop                                  ║
+ * ║  - Added `deadline` parameter for MEV protection                             ║
+ * ║  - Added `getRouterAllowance` view function                                  ║
+ * ║  - Improved profit calculation to handle losses gracefully                   ║
+ * ╠══════════════════════════════════════════════════════════════════════════════╣
  * ║  FLOW:                                                                        ║
  * ║  1. Caller transfers tokens to contract (or uses pre-funded balance)         ║
  * ║  2. Contract executes Swap A (tokenIn → tokenMid)                            ║
  * ║  3. Contract executes Swap B (tokenMid → tokenOut)                           ║
- * ║  4. Contract verifies profit >= minProfit                                     ║
+ * ║  4. Contract verifies profit >= minProfit (unless allowLoss=true)            ║
  * ║  5. Contract returns all tokens to caller                                     ║
  * ║  6. If ANY step fails, entire transaction REVERTS (atomic guarantee)         ║
  * ╠══════════════════════════════════════════════════════════════════════════════╣
@@ -48,6 +55,9 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     
     /// @notice If true, only allowedExecutors can call execute functions
     bool public executorWhitelistEnabled;
+    
+    /// @notice If true, all execute functions are disabled (emergency stop)
+    bool public paused;
 
     /// @notice Total successful arbitrages executed
     uint256 public totalArbitrages;
@@ -63,7 +73,7 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     event ArbitrageExecuted(
         address indexed executor,
         address indexed profitToken,
-        uint256 profit,
+        int256 profit,  // Can be negative if allowLoss=true
         uint256 gasUsed
     );
     
@@ -84,6 +94,9 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         address indexed executor, 
         bool allowed
     );
+    
+    /// @notice Emitted when pause status changes
+    event PauseStatusChanged(bool paused);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // ERRORS (Gas-efficient custom errors)
@@ -110,6 +123,12 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     
     /// @notice Thrown when array lengths don't match
     error ArrayLengthMismatch();
+    
+    /// @notice Thrown when contract is paused
+    error ContractPaused();
+    
+    /// @notice Thrown when deadline has passed
+    error DeadlineExpired(uint256 deadline, uint256 currentTime);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MODIFIERS
@@ -119,6 +138,20 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     modifier onlyAllowedExecutor() {
         if (executorWhitelistEnabled && !allowedExecutors[msg.sender]) {
             revert ExecutorNotAllowed(msg.sender);
+        }
+        _;
+    }
+    
+    /// @notice Ensures contract is not paused
+    modifier whenNotPaused() {
+        if (paused) revert ContractPaused();
+        _;
+    }
+    
+    /// @notice Ensures deadline has not passed (0 = no deadline)
+    modifier checkDeadline(uint256 deadline) {
+        if (deadline != 0 && block.timestamp > deadline) {
+            revert DeadlineExpired(deadline, block.timestamp);
         }
         _;
     }
@@ -142,6 +175,25 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         
         // Executor whitelist disabled by default (anyone can execute)
         executorWhitelistEnabled = false;
+        
+        // Contract starts unpaused
+        paused = false;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // ADMIN FUNCTIONS - Pause Control
+    // ═══════════════════════════════════════════════════════════════════════════
+    
+    /**
+     * @notice Emergency pause/unpause the contract
+     * @param _paused True to pause, false to unpause
+     * 
+     * @dev When paused, all execute functions will revert.
+     *      Owner can still withdraw funds and manage settings.
+     */
+    function setPaused(bool _paused) external onlyOwner {
+        paused = _paused;
+        emit PauseStatusChanged(_paused);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -227,7 +279,7 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         uint256 amount
     ) external onlyOwner {
         if (!allowedRouters[router]) revert RouterNotAllowed(router);
-        IERC20(token).approve(router, amount);
+        IERC20(token).forceApprove(router, amount);
     }
 
     /**
@@ -250,7 +302,8 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         for (uint256 i = 0; i < tokens.length; i++) {
             for (uint256 j = 0; j < routers.length; j++) {
                 if (allowedRouters[routers[j]]) {
-                    IERC20(tokens[i]).approve(routers[j], MAX_UINT256);
+                    // Use forceApprove to handle tokens that don't allow approve from non-zero
+                    IERC20(tokens[i]).forceApprove(routers[j], MAX_UINT256);
                 }
             }
         }
@@ -264,7 +317,7 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
      * @dev Use if you need to remove a router or in emergency situations.
      */
     function revokeApproval(address token, address router) external onlyOwner {
-        IERC20(token).approve(router, 0);
+        IERC20(token).forceApprove(router, 0);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -307,6 +360,31 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         if (to == address(0)) revert ZeroAddress();
         IERC20(token).safeTransfer(to, amount);
     }
+    
+    /**
+     * @notice Batch withdraw multiple tokens
+     * @param tokens Array of token addresses
+     * @param amounts Array of amounts (use 0 for full balance)
+     * @param to Recipient address
+     */
+    function batchWithdraw(
+        address[] calldata tokens,
+        uint256[] calldata amounts,
+        address to
+    ) external onlyOwner {
+        if (tokens.length != amounts.length) revert ArrayLengthMismatch();
+        if (to == address(0)) revert ZeroAddress();
+        
+        for (uint256 i = 0; i < tokens.length; i++) {
+            uint256 amount = amounts[i];
+            if (amount == 0) {
+                amount = IERC20(tokens[i]).balanceOf(address(this));
+            }
+            if (amount > 0) {
+                IERC20(tokens[i]).safeTransfer(to, amount);
+            }
+        }
+    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // ARBITRAGE FUNCTIONS - Main Entry Points
@@ -315,12 +393,14 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     /**
      * @notice Execute a two-leg arbitrage using contract's existing balance
      * @param profitToken Token to measure profit in (usually same as input for circular arb)
-     * @param minProfit Minimum profit required - reverts if not met (wei)
+     * @param minProfit Minimum profit required - reverts if not met (wei). Ignored if allowLoss=true
+     * @param allowLoss If true, allows unprofitable trades (for testing)
+     * @param deadline Unix timestamp after which tx reverts (0 = no deadline)
      * @param router1 First swap router address
      * @param swapData1 Encoded swap calldata for router1
      * @param router2 Second swap router address  
      * @param swapData2 Encoded swap calldata for router2
-     * @return profit Actual profit earned (wei)
+     * @return profit Actual profit earned (can be negative if allowLoss=true)
      * 
      * @dev PREREQUISITES:
      *      - Contract must have tokens (via transfer or pre-funding)
@@ -334,17 +414,19 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
      * 
      *      ATOMICITY:
      *      - If swap1 succeeds but swap2 fails → entire tx reverts
-     *      - If profit < minProfit → entire tx reverts
+     *      - If profit < minProfit (and allowLoss=false) → entire tx reverts
      *      - No partial execution possible
      */
     function executeArbitrage(
         address profitToken,
         uint256 minProfit,
+        bool allowLoss,
+        uint256 deadline,
         address router1,
         bytes calldata swapData1,
         address router2,
         bytes calldata swapData2
-    ) external nonReentrant onlyAllowedExecutor returns (uint256 profit) {
+    ) external nonReentrant onlyAllowedExecutor whenNotPaused checkDeadline(deadline) returns (int256 profit) {
         uint256 gasStart = gasleft();
         
         // ─────────────────────────────────────────────────────────────────────
@@ -371,26 +453,31 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         if (!success2) revert SwapFailed(2, returnData2);
 
         // ─────────────────────────────────────────────────────────────────────
-        // STEP 5: Verify profit meets minimum requirement
+        // STEP 5: Verify profit meets minimum requirement (unless allowLoss)
         // ─────────────────────────────────────────────────────────────────────
         uint256 balanceAfter = IERC20(profitToken).balanceOf(address(this));
         
-        if (balanceAfter < balanceBefore + minProfit) {
+        if (!allowLoss && balanceAfter < balanceBefore + minProfit) {
             revert UnprofitableTrade(balanceBefore, balanceAfter, minProfit);
         }
 
-        profit = balanceAfter - balanceBefore;
+        // Calculate profit (can be negative)
+        profit = int256(balanceAfter) - int256(balanceBefore);
 
         // ─────────────────────────────────────────────────────────────────────
         // STEP 6: Transfer ALL profit token back to caller
         // ─────────────────────────────────────────────────────────────────────
-        IERC20(profitToken).safeTransfer(msg.sender, balanceAfter);
+        if (balanceAfter > 0) {
+            IERC20(profitToken).safeTransfer(msg.sender, balanceAfter);
+        }
 
         // ─────────────────────────────────────────────────────────────────────
         // STEP 7: Update stats and emit event
         // ─────────────────────────────────────────────────────────────────────
         totalArbitrages++;
-        totalProfitWei += profit;
+        if (profit > 0) {
+            totalProfitWei += uint256(profit);
+        }
         
         emit ArbitrageExecuted(
             msg.sender, 
@@ -405,12 +492,14 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
      * @param inputToken Token to transfer from caller
      * @param inputAmount Amount to transfer (wei)
      * @param profitToken Token to measure profit in (often same as inputToken)
-     * @param minProfit Minimum profit required (wei)
+     * @param minProfit Minimum profit required (wei). Ignored if allowLoss=true
+     * @param allowLoss If true, allows unprofitable trades (for testing)
+     * @param deadline Unix timestamp after which tx reverts (0 = no deadline)
      * @param router1 First swap router
      * @param swapData1 First swap calldata
      * @param router2 Second swap router
      * @param swapData2 Second swap calldata
-     * @return profit Actual profit earned (wei)
+     * @return profit Actual profit earned (can be negative if allowLoss=true)
      * 
      * @dev PREREQUISITES:
      *      - Caller must have approved this contract for inputToken
@@ -427,11 +516,13 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         uint256 inputAmount,
         address profitToken,
         uint256 minProfit,
+        bool allowLoss,
+        uint256 deadline,
         address router1,
         bytes calldata swapData1,
         address router2,
         bytes calldata swapData2
-    ) external nonReentrant onlyAllowedExecutor returns (uint256 profit) {
+    ) external nonReentrant onlyAllowedExecutor whenNotPaused checkDeadline(deadline) returns (int256 profit) {
         // ─────────────────────────────────────────────────────────────────────
         // STEP 1: Transfer input tokens from caller to this contract
         // ─────────────────────────────────────────────────────────────────────
@@ -443,6 +534,7 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
         profit = _executeArbitrageInternal(
             profitToken,
             minProfit,
+            allowLoss,
             router1,
             swapData1,
             router2,
@@ -467,11 +559,12 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     function _executeArbitrageInternal(
         address profitToken,
         uint256 minProfit,
+        bool allowLoss,
         address router1,
         bytes calldata swapData1,
         address router2,
         bytes calldata swapData2
-    ) internal returns (uint256 profit) {
+    ) internal returns (int256 profit) {
         uint256 gasStart = gasleft();
         
         if (!allowedRouters[router1]) revert RouterNotAllowed(router1);
@@ -487,16 +580,20 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
 
         uint256 balanceAfter = IERC20(profitToken).balanceOf(address(this));
         
-        if (balanceAfter < balanceBefore + minProfit) {
+        if (!allowLoss && balanceAfter < balanceBefore + minProfit) {
             revert UnprofitableTrade(balanceBefore, balanceAfter, minProfit);
         }
 
-        profit = balanceAfter - balanceBefore;
+        profit = int256(balanceAfter) - int256(balanceBefore);
 
-        IERC20(profitToken).safeTransfer(msg.sender, balanceAfter);
+        if (balanceAfter > 0) {
+            IERC20(profitToken).safeTransfer(msg.sender, balanceAfter);
+        }
 
         totalArbitrages++;
-        totalProfitWei += profit;
+        if (profit > 0) {
+            totalProfitWei += uint256(profit);
+        }
         
         emit ArbitrageExecuted(msg.sender, profitToken, profit, gasStart - gasleft());
     }
@@ -532,17 +629,29 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     function getBalance(address token) external view returns (uint256) {
         return IERC20(token).balanceOf(address(this));
     }
+    
+    /**
+     * @notice Get allowance for a token/router pair
+     * @param token Token address
+     * @param router Router address
+     * @return Current allowance
+     */
+    function getRouterAllowance(address token, address router) external view returns (uint256) {
+        return IERC20(token).allowance(address(this), router);
+    }
 
     /**
      * @notice Get stats
      * @return _totalArbitrages Number of successful arbitrages
      * @return _totalProfitWei Total profit in wei (note: mixed tokens, for reference only)
+     * @return _paused Whether contract is paused
      */
     function getStats() external view returns (
         uint256 _totalArbitrages,
-        uint256 _totalProfitWei
+        uint256 _totalProfitWei,
+        bool _paused
     ) {
-        return (totalArbitrages, totalProfitWei);
+        return (totalArbitrages, totalProfitWei, paused);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -591,4 +700,3 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
      * Hyperlend Pool address: [TO BE ADDED]
      */
 }
-

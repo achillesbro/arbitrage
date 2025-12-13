@@ -20,6 +20,7 @@ export type {
 } from "./dex/types.js";
 export { getProfileByKey, ROUTER_PROFILES, getAllRouterAddresses } from "./dex/registry.js";
 export { getLockedProfile, setLockedProfile, clearProfileLock } from "./dex/profileLock.js";
+export { getPoolMetadata, setPoolMetadata, hasPoolMetadata } from "./dex/poolMetadataCache.js";
 export { applySlippage as applySlippageDex, RISK, DEFAULT_DEADLINE_SEC, DEFAULT_SLIPPAGE_BPS, applySlippageOut } from "./dex/policy.js";
 export { adapterFromProfile, getExecutionAdapter } from "./dex/utils.js";
 export { makeEvmAdapter } from "./dex/adapterFactory.js";
@@ -35,6 +36,9 @@ export { makeProbeClient, tryV3, tryAlgebra, trySolidly, tryV2 } from "./classif
 // EVM helpers
 export { ensureApproval, trySimulate } from "./evm/helpers.js";
 export { waitForTxWs, WsConfirmClient } from "./evm/wsConfirm.js";
+export { isContractApprovalCached, isContractApprovedForAllRouters, cacheContractApproval, clearContractApprovalCache } from "./evm/contractApprovalCache.js";
+export { getTokenMetadata, setTokenMetadata, hasTokenMetadata, getTokensMetadata, setTokensMetadata } from "./evm/tokenMetadataCache.js";
+export { isRouterWhitelistedCached, areRoutersWhitelistedCached, cacheRouterWhitelist, cacheRoutersWhitelist, clearRouterWhitelistCache } from "./evm/routerWhitelistCache.js";
 export type { WsConfirmOptions, WsConfirmResult } from "./evm/wsConfirm.js";
 // Approval cache
 export { 

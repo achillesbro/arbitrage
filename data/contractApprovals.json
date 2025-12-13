@@ -1,0 +1,20 @@
+{
+  "0x5555555555555555555555555555555555555555:0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5": {
+    "token": "0x5555555555555555555555555555555555555555",
+    "contract": "0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5",
+    "routers": [
+      "0x1ebdfc75ffe3ba3de61e7138a3e8706ac841af9b",
+      "0x4e73e421480a7e0c24fb3c11019254ede194f736"
+    ],
+    "lastUpdated": 1765633787381
+  },
+  "0xb88339cb7199b77e23db6e890353e22632ba630f:0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5": {
+    "token": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "contract": "0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5",
+    "routers": [
+      "0x1ebdfc75ffe3ba3de61e7138a3e8706ac841af9b",
+      "0x4e73e421480a7e0c24fb3c11019254ede194f736"
+    ],
+    "lastUpdated": 1765633787382
+  }
+}

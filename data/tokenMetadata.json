@@ -1,0 +1,12 @@
+{
+  "0x5555555555555555555555555555555555555555": {
+    "decimals": 18,
+    "symbol": "WHYPE",
+    "lastUpdated": 1765634464477
+  },
+  "0xb88339cb7199b77e23db6e890353e22632ba630f": {
+    "decimals": 6,
+    "symbol": "USDC",
+    "lastUpdated": 1765634464479
+  }
+}

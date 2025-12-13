@@ -12,6 +12,7 @@ arbitrage/
 │   ├── core/              # Shared logic (RouterProfile, adapters, classifiers)
 │   │   ├── dex/           # EVM DEX adapters and registry
 │   │   ├── classifier/    # Pool classification and traits
+│   │   ├── evm/           # EVM helpers (caches, WS confirmation)
 │   │   └── abi/           # Contract ABIs
 │   └── hypercore/         # Hyperliquid Core integration
 │       ├── registry.ts    # Token and pair registry
@@ -19,11 +20,26 @@ arbitrage/
 │       ├── market.ts      # Market data (L2 book)
 │       ├── orders.ts      # Order placement and management
 │       ├── orchestrator.ts # Multi-hop routing and acquisition
-│       └── bridge.ts      # Core ↔ EVM bridging
-└── apps/cli/              # CLI tools for testing and execution
-    ├── classify-canary.ts # EVM swap testing
-    ├── core-acquire-canary.ts # Core multi-hop acquisition testing
-    └── bridge-canary.ts   # Core↔EVM bridge testing
+│       ├── bridge.ts      # Core ↔ EVM bridging
+│       └── daemonClient.ts # IPC client for daemon communication
+├── apps/
+│   ├── cli/               # CLI tools for testing and execution
+│   │   ├── classify-canary.ts    # EVM single-swap testing
+│   │   ├── arb-execute.ts        # Atomic 2-leg arbitrage execution
+│   │   ├── arb-contract.ts       # Contract management (fund, withdraw, approve)
+│   │   ├── core-acquire-canary.ts # Core multi-hop acquisition testing
+│   │   └── bridge-canary.ts      # Core↔EVM bridge testing
+│   └── daemon/            # Background daemon for hot WS connections
+├── contracts/             # Solidity contracts
+│   └── SimpleArbitrage.sol # Atomic DEX↔DEX arbitrage contract
+├── contracts-foundry/     # Foundry deployment scripts
+└── data/                  # Persistent caches (auto-generated)
+    ├── poolTraits.json    # Pool classification cache
+    ├── profileLocks.json  # Pool→DEX profile mapping
+    ├── poolMetadata.json  # Pool token0/token1/fee cache
+    ├── tokenMetadata.json # Token symbol/decimals cache
+    ├── contractApprovals.json # Contract approval cache
+    └── routerWhitelist.json   # Router whitelist cache
 ```
 
 ## Setup
@@ -540,6 +556,91 @@ pnpm exec tsx apps/cli/src/bridge-canary.ts --dir=evm2core --evmToken=0x... --am
 - **System Addresses**: Computed deterministically from token index (big-endian), with HYPE exception at `0x2222...2222`.
 - **Event Detection**: Uses `eth_getLogs` to query Transfer events and extract transaction hashes for bridge transactions.
 
+## Atomic DEX↔DEX Arbitrage
+
+### SimpleArbitrage Contract
+
+Deployed at: `0xC4cA1b55Ae2e11Ca602AFD5488fBF6E6Ae13D6F5` (HyperEVM)
+
+The `SimpleArbitrage` contract enables atomic 2-leg arbitrage across any whitelisted DEX routers. Both swaps execute in a single transaction - either both succeed or both revert.
+
+**Key Features:**
+- **Atomic execution**: All-or-nothing, eliminates partial fill risk
+- **Router whitelist**: Only pre-approved routers can be called
+- **Executor whitelist**: Only authorized addresses can execute
+- **Emergency controls**: Pause/unpause, emergency withdrawal
+- **Flexible input**: Use contract balance or pull from caller
+- **Profit validation**: Optional `minProfit` enforcement
+- **Testing mode**: `allowLoss=true` for test trades
+- **Deadline protection**: Transactions expire after deadline
+
+### CLI Tools
+
+**Execute 2-leg arbitrage:**
+```bash
+npx tsx apps/cli/src/arb-execute.ts \
+  --pool1=0x... --pool2=0x... \
+  --tokenIn=0x... --tokenMid=0x... \
+  --amountIn=0.1 --minProfit=0 \
+  --useContractBalance=true --allowLoss=true
+```
+
+**Manage contract:**
+```bash
+# Check contract balance
+npx tsx apps/cli/src/arb-contract.ts --action=balance --token=0x...
+
+# Fund contract
+npx tsx apps/cli/src/arb-contract.ts --action=fund --token=0x... --amount=1.0
+
+# Withdraw funds
+npx tsx apps/cli/src/arb-contract.ts --action=withdraw --token=0x... --amount=1.0
+
+# Approve tokens for routers
+npx tsx apps/cli/src/arb-contract.ts --action=approve --token=0x...
+
+# Wrap/unwrap HYPE
+npx tsx apps/cli/src/arb-contract.ts --action=wrap --amount=1.0
+npx tsx apps/cli/src/arb-contract.ts --action=unwrap --amount=1.0
+```
+
+### Performance Optimizations
+
+The arbitrage execution pipeline uses aggressive caching to minimize latency:
+
+| Cache | Purpose | Savings |
+|-------|---------|---------|
+| Token metadata | symbol, decimals | ~300ms/token |
+| Pool metadata | token0, token1, fee | ~600ms/pool |
+| Profile lock | pool→DEX mapping | ~2s/pool |
+| Router whitelist | whitelisted routers | ~300ms |
+| Contract approvals | infinite approvals | ~500ms |
+
+**Typical execution times (with warm cache):**
+```
+tokenInfo           0ms  [CACHED]
+poolClassification  0ms  [CACHED]
+routerCheck         0ms  [CACHED]
+approvalCheck       0ms  [CACHED]
+quote             250ms  (required for accurate arb)
+encodeSwaps         2ms
+txSend           1.5s   (network + mempool)
+confirmation     1.0s   (HyperEVM block time)
+─────────────────────
+TOTAL           ~2.7s
+```
+
+### Daemon (Hot WS Connection)
+
+The daemon maintains a persistent WebSocket connection for faster transaction confirmation:
+
+```bash
+# Start daemon
+cd apps/daemon && npx tsx src/index.ts
+```
+
+The CLI automatically uses the daemon for confirmation when available, reducing confirmation latency by ~200-300ms compared to HTTP polling.
+
 ## Extension Points
 
 Future enhancements:
@@ -549,3 +650,5 @@ Future enhancements:
 - Advanced slippage protection
 - Cross-chain arbitrage (Core ↔ EVM)
 - Codehash fingerprint population for faster classification
+- Flash loan integration for capital-efficient arbitrage
+- Arbitrage scanner/detector layer

@@ -1,0 +1,12 @@
+{
+  "0x1ebdfc75ffe3ba3de61e7138a3e8706ac841af9b:0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5": {
+    "allowed": true,
+    "contract": "0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5",
+    "lastUpdated": 1765635242529
+  },
+  "0x4e73e421480a7e0c24fb3c11019254ede194f736:0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5": {
+    "allowed": true,
+    "contract": "0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5",
+    "lastUpdated": 1765635242529
+  }
+}
