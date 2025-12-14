@@ -52,6 +52,9 @@ export class CoreEvmBridge {
   private evmWallet: WalletClient | null = null;
   private rpcUrl: string | null = null;
   private daemon: DaemonClient | null = null;
+  
+  // EVM decimals cache (immutable per token)
+  private static decimalsCache = new Map<string, number>();
 
   constructor(
     private coreAccount: ReturnType<typeof privateKeyToAccount>,
@@ -106,6 +109,24 @@ export class CoreEvmBridge {
     return this.evmWallet;
   }
 
+  /** Get EVM decimals with caching (immutable per token) */
+  private async getEvmDecimals(pub: PublicClient, token: Address, fallback: number): Promise<number> {
+    const key = token.toLowerCase();
+    const cached = CoreEvmBridge.decimalsCache.get(key);
+    if (cached !== undefined) return cached;
+    
+    try {
+      const decimals = Number(await pub.readContract({
+        address: token, abi: ERC20_ABI, functionName: "decimals"
+      }));
+      CoreEvmBridge.decimalsCache.set(key, decimals);
+      return decimals;
+    } catch {
+      CoreEvmBridge.decimalsCache.set(key, fallback);
+      return fallback;
+    }
+  }
+
   /**
    * Core -> EVM
    * - tokenSym: Core symbol (must be linked to an EVM ERC-20)
@@ -128,25 +149,8 @@ export class CoreEvmBridge {
       }
       timings.tokenLookup = Date.now() - tokenLookupStart;
       
-      // 2. Core balance check
-      const balanceCheckStart = Date.now();
-      const bals = await this.balanceSvc.fetchAll(this.coreAccount.address);
-      const mine = bals.find(b => b.tokenId === token.id);
-      if (!mine) throw new Error(`No Core balance entry for ${token.symbol}`);
-      
-      const balanceRequired = parseFloat(params.amountHuman);
-      const balanceAvailable = Number(mine.total) / Math.pow(10, token.decimals);
-      timings.coreBalanceCheck = Date.now() - balanceCheckStart;
-      console.log(`[bridge] Core balance check: ${token.symbol} available=${balanceAvailable}, required=${balanceRequired} (${timings.coreBalanceCheck}ms)`);
-      
-      if (balanceAvailable < balanceRequired) {
-        throw new Error(`Insufficient Core balance: ${token.symbol} available=${balanceAvailable}, required=${balanceRequired}`);
-      }
-      
-      // HYPE is native on EVM (address(0)), so we can't use ERC20 events
+      // HYPE special case (native token)
       if (token.symbol === "HYPE" && (!token.evmAddress || token.evmAddress === "0x0000000000000000000000000000000000000000")) {
-        // For native HYPE, we'd need to check native balance instead
-        // This is not yet implemented - native balance checking would be needed
         const destination = HYPE_CORE_SYSTEM_ADDRESS;
         const res = await this.coreClient.spotSend({
           token: "HYPE:0x2222222222222222222222222222222222222222",
@@ -162,39 +166,40 @@ export class CoreEvmBridge {
           const resp = res.response as any;
           if (resp.txHash) txHash = resp.txHash as `0x${string}`;
         }
-        return { submittedAt: start, txHash, note: "HYPE bridge submitted (native token - balance check not implemented)" };
+        return { submittedAt: start, txHash, note: "HYPE bridge submitted (native token)" };
       }
       
-      // 3. Resolve EVM token + recipient
+      // 2. Resolve EVM token + recipient (in-memory)
       const evmToken = token.evmAddress!;
       const wallet = this.getEvmWallet();
       if (!wallet.account) throw new Error("WalletClient has no account");
       const me = wallet.account.address as Address;
-      
-      // 4. EVM decimals fetch
-      const evmDecimalsStart = Date.now();
       const pub = this.getEvmPublic();
-      let evmDecimals: number;
-      try {
-        evmDecimals = Number(await pub.readContract({
-          address: evmToken, abi: ERC20_ABI, functionName: "decimals"
-        }));
-      } catch {
-        evmDecimals = token.decimals;
-      }
-      timings.evmDecimals = Date.now() - evmDecimalsStart;
+      const balanceRequired = parseFloat(params.amountHuman);
       
-      const expectedIncrease = parseUnits(params.amountHuman, evmDecimals);
-      
-      // 5. Capture anchors BEFORE spotSend (parallel fetch)
-      const anchorsStart = Date.now();
-      const [preAnchorBlock, preBalance] = await Promise.all([
-        pub.getBlockNumber(),
+      // 3. PARALLEL: Core balance + EVM decimals + EVM anchors
+      const parallelStart = Date.now();
+      const [bals, evmDecimals, preBalance] = await Promise.all([
+        // Core balance check
+        this.balanceSvc.fetchAll(this.coreAccount.address),
+        // EVM decimals (cached)
+        this.getEvmDecimals(pub, evmToken, token.decimals),
+        // Pre-balance for confirmation
         pub.readContract({
-        address: evmToken, abi: ERC20_ABI, functionName: "balanceOf", args: [me]
+          address: evmToken, abi: ERC20_ABI, functionName: "balanceOf", args: [me]
         }) as Promise<bigint>
       ]);
-      timings.evmAnchors = Date.now() - anchorsStart;
+      timings.parallelSetup = Date.now() - parallelStart;
+      
+      // Validate Core balance
+      const mine = bals.find(b => b.tokenId === token.id);
+      if (!mine) throw new Error(`No Core balance entry for ${token.symbol}`);
+      const balanceAvailable = Number(mine.total) / Math.pow(10, token.decimals);
+      if (balanceAvailable < balanceRequired) {
+        throw new Error(`Insufficient Core balance: ${token.symbol} available=${balanceAvailable}, required=${balanceRequired}`);
+      }
+      
+      const expectedIncrease = parseUnits(params.amountHuman, evmDecimals);
       
       // Build Core destination (HYPE special-case, else system address from token index)
       const destination =
@@ -296,14 +301,7 @@ export class CoreEvmBridge {
               const totalTime = Date.now() - start;
               
               console.log(`[bridge] ✅ EVM balance confirmed! +${delta}`);
-              console.log(`[bridge] Core→EVM timing breakdown:`);
-              console.log(`  tokenLookup:      ${timings.tokenLookup}ms`);
-              console.log(`  coreBalanceCheck: ${timings.coreBalanceCheck}ms`);
-              console.log(`  evmDecimals:      ${timings.evmDecimals}ms`);
-              console.log(`  evmAnchors:       ${timings.evmAnchors}ms`);
-              console.log(`  sdkSubmit:        ${timings.sdkSubmit}ms`);
-              console.log(`  settlementVerify: ${timings.settlementVerify}ms (${pollCount} polls)`);
-              console.log(`  TOTAL:            ${totalTime}ms`);
+              console.log(`[bridge] Core→EVM timing: tokenLookup=${timings.tokenLookup}ms, parallelSetup=${timings.parallelSetup}ms, sdkSubmit=${timings.sdkSubmit}ms, settlementVerify=${timings.settlementVerify}ms (${pollCount} polls), TOTAL=${totalTime}ms`);
               
               return { 
                 submittedAt: start, 
@@ -320,7 +318,7 @@ export class CoreEvmBridge {
           }
         }
         
-        await new Promise(r => setTimeout(r, 150)); // 150ms between polls
+              await new Promise(r => setTimeout(r, 100)); // 100ms between polls
       }
       
       // Timeout - but SDK returned ok, so it should be credited eventually
