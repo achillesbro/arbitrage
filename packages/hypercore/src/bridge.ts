@@ -346,36 +346,32 @@ export class CoreEvmBridge {
   }): Promise<BridgeTx> {
     return withRetry(async () => {
       const start = Date.now();
+      const timings: Record<string, number> = {};
       
+      // 1. Token lookup
+      const lookupStart = Date.now();
       const meta = params.tokenSym
         ? (this.registry.getBySymbol(params.tokenSym) ?? null)
         : (params.evmToken ? this.registry.getByEvmAddress(params.evmToken) ?? null : null);
       
       if (!meta) throw new Error(`Token not linked between EVM and Core (sym=${params.tokenSym ?? "-"}, evm=${params.evmToken ?? "-"})`);
       if (!meta.evmAddress) throw new Error(`Core token ${meta.symbol} lacks EVM mapping`);
+      timings.tokenLookup = Date.now() - lookupStart;
       
       const evmToken = meta.evmAddress as Address;
-      
-      // decimals: prefer ERC20.decimals(); fallback to Core szDecimals
       const pub = this.getEvmPublic();
       const wallet = this.getEvmWallet();
       if (!wallet.account) throw new Error("WalletClient has no account");
       
-      let erc20Decimals: number;
-      try {
-        erc20Decimals = Number(await pub.readContract({ 
-          address: evmToken, 
-          abi: ERC20_ABI, 
-          functionName: "decimals" 
-        }));
-      } catch {
-        erc20Decimals = meta.decimals;
-      }
+      // 2. Parallel: EVM decimals + Core balance snapshot
+      const setupStart = Date.now();
+      const [erc20Decimals, before] = await Promise.all([
+        this.getEvmDecimals(pub, evmToken, meta.decimals),
+        this.balanceSvc.fetchAll(this.coreAccount.address)
+      ]);
+      timings.parallelSetup = Date.now() - setupStart;
       
       const amt = parseUnits(params.amountHuman, erc20Decimals);
-      
-      // Previous Core balance snapshot
-      const before = await this.balanceSvc.fetchAll(this.coreAccount.address);
       const prevCore = before.find(b => b.tokenId === meta.id)?.total ?? 0n;
       
       const systemAddress =
@@ -383,6 +379,8 @@ export class CoreEvmBridge {
           ? HYPE_CORE_SYSTEM_ADDRESS
           : coreSystemAddressFromTokenIndex(meta.id);
       
+      // 3. Submit EVM transfer
+      const submitStart = Date.now();
       const txHash = await wallet.writeContract({
         address: evmToken,
         abi: ERC20_ABI as readonly any[],
@@ -391,20 +389,25 @@ export class CoreEvmBridge {
         account: wallet.account,
         chain: wallet.chain
       });
+      timings.evmSubmit = Date.now() - submitStart;
       
-      // Calculate expected increase in Core token decimals
+      // 4. Wait for Core balance increase
+      const verifyStart = Date.now();
       const expectedIncrease = strToScaledBigInt(params.amountHuman, meta.decimals);
       
-      // Wait for balance increase using WebSocket (with HTTP fallback)
       const result = await this.balanceSvc.waitForBalanceIncrease(
         this.coreAccount.address,
         meta.id,
         expectedIncrease,
-        120_000
+        30_000 // 30s timeout (was 120s)
       );
+      timings.settlementVerify = Date.now() - verifyStart;
+      
+      const totalTime = Date.now() - start;
+      console.log(`[bridge] EVM→Core timing: tokenLookup=${timings.tokenLookup}ms, parallelSetup=${timings.parallelSetup}ms, evmSubmit=${timings.evmSubmit}ms, settlementVerify=${timings.settlementVerify}ms, TOTAL=${totalTime}ms`);
         
       if (result.ok) {
-          return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credited" };
+        return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited (${timings.settlementVerify}ms)` };
       }
       
       return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credit not observed within timeout" };

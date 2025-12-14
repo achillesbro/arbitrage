@@ -12,6 +12,15 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const now = () => Date.now();
 
+/** Parse decimal string like "5.0" to scaled bigint */
+function parseDecimalToBigInt(value: string | number, decimals: number): bigint {
+  const str = String(value);
+  const [intPart, decPart = ""] = str.split(".");
+  const paddedDec = decPart.padEnd(decimals, "0").slice(0, decimals);
+  const combined = intPart + paddedDec;
+  return BigInt(combined.replace(/^0+/, "") || "0");
+}
+
 type SpotToken = { tokenId: number; symbol: string; decimals: number };
 
 type SpotPair = { coin: string; base: string; quote: string; pairIndex: number };
@@ -334,7 +343,8 @@ export class DaemonState {
     const map = new Map<number, bigint>();
     for (const b of data.balances ?? []) {
       const tokenId = Number(b.tokenId ?? b.token);
-      const total = BigInt(b.total ?? 0);
+      const decimals = this.getDecimals(tokenId) ?? 6;
+      const total = parseDecimalToBigInt(b.total ?? "0", decimals);
       map.set(tokenId, total);
     }
     this.balances.set(u, map);
@@ -654,11 +664,16 @@ export class DaemonState {
     });
   }
 
-  waitForBalanceIncrease(user: string, tokenId: number, minDelta: bigint, timeoutMs = 120000): Promise<boolean> {
+  waitForBalanceIncrease(user: string, tokenId: number, minDelta: bigint, timeoutMs = 120000): Promise<{ ok: boolean; delta: bigint }> {
     const u = user.toLowerCase();
+    const decimals = this.getDecimals(tokenId) ?? 6;
     const start = this.balances.get(u)?.get(tokenId) ?? 0n;
+    
+    log.debug({ user: u, tokenId, minDelta: minDelta.toString(), start: start.toString(), decimals }, "waitForBalanceIncrease_start");
 
     return new Promise((res) => {
+      let lastDelta = 0n;
+      
       const onMsg = (buf: Buffer) => {
         let msg: any;
         try {
@@ -666,11 +681,24 @@ export class DaemonState {
         } catch {
           return;
         }
-        if (msg.channel !== "spotClearinghouseState" || (msg.data?.user?.toLowerCase() !== u)) return;
-        const cur = BigInt((msg.data.balances?.find((b: any) => Number(b.tokenId ?? b.token) === tokenId)?.total) ?? 0);
-        if (cur - start >= minDelta) {
+        if (msg.channel !== "spotClearinghouseState") return;
+        
+        // The WS message includes user in data for our subscription
+        const msgUser = (msg.data?.user ?? "").toLowerCase();
+        if (msgUser && msgUser !== u) return;
+        
+        const balEntry = msg.data?.balances?.find((b: any) => Number(b.tokenId ?? b.token) === tokenId);
+        if (!balEntry) return;
+        
+        const cur = parseDecimalToBigInt(balEntry.total ?? "0", decimals);
+        lastDelta = cur - start;
+        
+        log.debug({ tokenId, cur: cur.toString(), start: start.toString(), delta: lastDelta.toString(), minDelta: minDelta.toString() }, "waitForBalanceIncrease_update");
+        
+        if (lastDelta >= minDelta) {
           cleanup();
-          res(true);
+          log.info({ tokenId, delta: lastDelta.toString() }, "waitForBalanceIncrease_success");
+          res({ ok: true, delta: lastDelta });
         }
       };
 
@@ -682,7 +710,8 @@ export class DaemonState {
 
       setTimeout(() => {
         cleanup();
-        res(false);
+        log.warn({ tokenId, timeoutMs, lastDelta: lastDelta.toString() }, "waitForBalanceIncrease_timeout");
+        res({ ok: false, delta: lastDelta });
       }, timeoutMs);
     });
   }

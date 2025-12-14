@@ -258,7 +258,7 @@ export class BalanceSvc {
       }
 
       prevBalance = nowBalance;
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 500)); // 500ms polling for EVM→Core
     }
 
     const finalBalances = await this.fetchAll(user);

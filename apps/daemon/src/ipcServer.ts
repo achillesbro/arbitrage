@@ -396,7 +396,7 @@ async function handleLine(line: string, socket: net.Socket, state: DaemonState, 
         const { user, tokenId, minDelta, timeoutMs } = req.params ?? {};
         (state as any)
           .waitForBalanceIncrease?.(String(user), Number(tokenId), BigInt(minDelta ?? 0), Number(timeoutMs) || 120000)
-          .then((ok: boolean) => reply(socket, id, true, { ok }))
+          .then((result: { ok: boolean; delta: bigint }) => reply(socket, id, true, { ok: result.ok, delta: result.delta.toString() }))
           .catch((e: any) => reply(socket, id, false, e?.message ?? String(e)));
         return;
       }
