@@ -282,4 +282,30 @@ export class DaemonClient {
   async evmResetNonce(address: `0x${string}`): Promise<void> {
     await this.call("evmResetNonce", { address });
   }
+
+  /**
+   * Wait for a Transfer event to a specific recipient
+   * Subscribes to logs BEFORE the transaction is sent for instant detection
+   * Much faster than polling (~100ms vs 2-3s)
+   * 
+   * IMPORTANT: Call this BEFORE submitting the bridge transaction!
+   */
+  async evmWaitForTransfer(opts: {
+    token: `0x${string}`;
+    recipient: `0x${string}`;
+    minAmount: bigint | string;
+    timeoutMs?: number;
+  }): Promise<{
+    txHash: `0x${string}`;
+    amount: string;
+    blockNumber: string;
+    confirmTime: number;
+  }> {
+    return this.call("evmWaitForTransfer", {
+      token: opts.token,
+      recipient: opts.recipient,
+      minAmount: opts.minAmount.toString(),
+      timeoutMs: opts.timeoutMs ?? 30000
+    });
+  }
 }

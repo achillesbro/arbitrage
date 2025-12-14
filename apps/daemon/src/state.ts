@@ -688,6 +688,7 @@ export class DaemonState {
   }
 
 
+
   getBalance(user: string, tokenId: number): bigint | null {
     const u = user.toLowerCase();
     const bal = this.balances.get(u)?.get(tokenId);

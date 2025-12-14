@@ -17,6 +17,7 @@ export { ExchangeClient, HttpTransport } from "@nktkas/hyperliquid";
 export * from "./bridge.config.js";
 export * from "./abi.js";
 export * from "./evmEvents.js";
+export * from "./evmEventsWs.js";
 export * from "./stables.js";
 export type { ITokenRegistry, TokenMetaHelper, PairMetaHelper } from "./registryHelpers.js";
 export { getQuotesForBase, hasDirectStableEdge } from "./registryHelpers.js";

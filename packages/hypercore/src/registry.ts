@@ -1,4 +1,14 @@
 import { CoreHttp } from "./http.js";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// Cache file path and TTL
+const CACHE_FILE = join(__dirname, "../../../data/spotMetaCache.json");
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 export interface TokenMeta {
   id: number;           // Token index
@@ -18,6 +28,43 @@ export interface PairMeta {
   name: string;          // Original pair name or "@N"
 }
 
+interface SpotMetaCache {
+  data: any;
+  timestamp: number;
+}
+
+function ensureDataDir(): void {
+  const dataDir = dirname(CACHE_FILE);
+  if (!existsSync(dataDir)) {
+    mkdirSync(dataDir, { recursive: true });
+  }
+}
+
+function loadCachedSpotMeta(): any | null {
+  try {
+    if (existsSync(CACHE_FILE)) {
+      const cache: SpotMetaCache = JSON.parse(readFileSync(CACHE_FILE, "utf-8"));
+      const age = Date.now() - cache.timestamp;
+      if (age < CACHE_TTL_MS) {
+        return cache.data;
+      }
+    }
+  } catch (e) {
+    // Cache read failed, will fetch fresh
+  }
+  return null;
+}
+
+function saveCachedSpotMeta(data: any): void {
+  try {
+    ensureDataDir();
+    const cache: SpotMetaCache = { data, timestamp: Date.now() };
+    writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2));
+  } catch (e) {
+    // Cache write failed, non-fatal
+  }
+}
+
 export class TokenRegistry {
   private byId = new Map<number, TokenMeta>();
   private bySymbol = new Map<string, TokenMeta>();
@@ -28,8 +75,30 @@ export class TokenRegistry {
   constructor(private http: CoreHttp) {}
 
   async load(spotMeta?: any): Promise<void> {
-    // Use provided spotMeta (from daemon) or fetch via HTTP
-    const meta = spotMeta ?? await this.http.info<any>({ type: "spotMeta" });
+    // Priority: provided spotMeta > disk cache > HTTP fetch
+    let meta = spotMeta;
+    let source = "provided";
+    
+    if (!meta) {
+      // Try disk cache first
+      const cached = loadCachedSpotMeta();
+      if (cached) {
+        meta = cached;
+        source = "cache";
+      } else {
+        // Fallback to HTTP
+        meta = await this.http.info<any>({ type: "spotMeta" });
+        source = "http";
+        // Save to cache for next time
+        if (meta) {
+          saveCachedSpotMeta(meta);
+        }
+      }
+    }
+    
+    if (process.env.LOG_LEVEL === "debug") {
+      console.log(`[registry] Loaded spotMeta from: ${source}`);
+    }
     
     // Response: { tokens: [...], universe: [...] }
     const pairsData = meta?.universe ?? [];
@@ -219,24 +288,69 @@ export class TokenRegistry {
 
   /**
    * Load registry with daemon fallback.
-   * Tries daemon first if available, falls back to HTTP.
+   * Tries daemon first if available, falls back to cache, then HTTP.
+   * Returns source of data: "daemon" | "cache" | "http"
    */
-  async loadWithDaemon(daemon?: { getSpotMeta: () => Promise<any> }): Promise<void> {
+  async loadWithDaemon(daemon?: { getSpotMeta: () => Promise<any> }): Promise<string> {
     if (daemon) {
       try {
         const spotMeta = await daemon.getSpotMeta();
         if (spotMeta) {
           await this.load(spotMeta);
-          return;
+          return "daemon";
         }
       } catch (e) {
-        // Fall through to HTTP
+        // Fall through to cache/HTTP
         if (process.env.LOG_LEVEL === "debug" || process.env.ORDER_DIAG) {
-          console.log(JSON.stringify({ event: "registry_fallback_http", reason: "error", error: String(e) }));
+          console.log(JSON.stringify({ event: "registry_fallback_cache", reason: "error", error: String(e) }));
         }
       }
     }
-    // Fallback to HTTP
-    await this.load();
+    // Fallback to cache/HTTP via load()
+    return this.loadWithCache();
+  }
+
+  /**
+   * Load registry preferring disk cache, falling back to HTTP.
+   * Returns source of data: "cache" | "http"
+   */
+  async loadWithCache(): Promise<string> {
+    const cached = loadCachedSpotMeta();
+    if (cached) {
+      await this.load(cached);
+      return "cache";
+    }
+    // HTTP fetch
+    const meta = await this.http.info<any>({ type: "spotMeta" });
+    if (meta) {
+      saveCachedSpotMeta(meta);
+    }
+    await this.load(meta);
+    return "http";
+  }
+
+  /**
+   * Force refresh from HTTP, bypassing cache.
+   */
+  async forceRefresh(): Promise<void> {
+    const meta = await this.http.info<any>({ type: "spotMeta" });
+    if (meta) {
+      saveCachedSpotMeta(meta);
+    }
+    await this.load(meta);
+  }
+
+  /**
+   * Clear the disk cache.
+   */
+  static clearCache(): void {
+    try {
+      if (existsSync(CACHE_FILE)) {
+        const fs = require("fs");
+        fs.unlinkSync(CACHE_FILE);
+      }
+    } catch {
+      // Non-fatal
+    }
   }
 }

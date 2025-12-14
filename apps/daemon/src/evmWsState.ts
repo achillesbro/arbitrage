@@ -21,11 +21,24 @@ type TxWaiter = {
   watchTopic?: string;
 };
 
+type TransferWaiter = {
+  token: `0x${string}`;
+  recipient: `0x${string}`;
+  minAmount: bigint;
+  resolve: (result: { txHash: `0x${string}`; amount: bigint; blockNumber: bigint }) => void;
+  reject: (err: Error) => void;
+  t0: number;
+  timeoutId: NodeJS.Timeout;
+  subscriptionId?: string;
+};
+
 export class EvmWsState {
   private ws: WebSocket | null = null;
   private wsUrl: string;
   private httpUrl: string;
   private httpClient: ReturnType<typeof createPublicClient>;
+  // Native RPC for log queries (more reliable than Alchemy for indexing)
+  private nativeRpcClient: ReturnType<typeof createPublicClient>;
   
   public connected = false;
   public lastError: string | null = null;
@@ -44,6 +57,10 @@ export class EvmWsState {
   // Pending tx confirmations
   private txWaiters = new Map<string, TxWaiter>();
   
+  // Pending Transfer event watchers (for bridge confirmation)
+  private transferWaiters = new Map<string, TransferWaiter>();
+  private subscriptionToWaiter = new Map<string, string>(); // subscriptionId -> waiterKey
+  
   // Stats
   private stats = {
     blocksReceived: 0,
@@ -52,10 +69,13 @@ export class EvmWsState {
     wsReconnects: 0,
   };
 
-  constructor(wsUrl: string, httpUrl: string) {
+  constructor(wsUrl: string, httpUrl: string, nativeRpcUrl?: string) {
     this.wsUrl = wsUrl;
     this.httpUrl = httpUrl;
     this.httpClient = createPublicClient({ transport: http(httpUrl) });
+    // Use native RPC for log queries (better indexing), fallback to Alchemy
+    const logRpcUrl = nativeRpcUrl || process.env.HYPEREVM_RPC_URL || "https://rpc.hyperliquid.xyz/evm";
+    this.nativeRpcClient = createPublicClient({ transport: http(logRpcUrl) });
   }
 
   async start(): Promise<void> {
@@ -148,9 +168,39 @@ export class EvmWsState {
       return;
     }
     
+    // Check for subscription errors
+    if (msg.id && msg.error) {
+      log.warn({ id: msg.id, error: msg.error }, "evm_ws_subscription_error");
+      
+      // If this is a logs subscription error, reject any pending transfer waiter
+      if (this.transferWaiters.size > 0 && msg.error?.message?.includes('logs')) {
+        for (const [key, waiter] of this.transferWaiters.entries()) {
+          if (!waiter.subscriptionId) {
+            clearTimeout(waiter.timeoutId);
+            waiter.reject(new Error(`logs subscription not supported: ${msg.error.message}`));
+            this.transferWaiters.delete(key);
+            break;
+          }
+        }
+      }
+      return;
+    }
+    
     // Handle subscription confirmation
-    if (msg.id && msg.result) {
-      log.debug({ subscriptionId: msg.result }, "evm_ws_subscribed");
+    if (msg.id && msg.result && typeof msg.result === 'string') {
+      const subscriptionId = msg.result;
+      
+      // Check if this is a transfer waiter subscription
+      for (const [key, waiter] of this.transferWaiters.entries()) {
+        if (!waiter.subscriptionId) {
+          waiter.subscriptionId = subscriptionId;
+          this.subscriptionToWaiter.set(subscriptionId, key);
+          log.debug({ subscriptionId, token: waiter.token }, "evm_transfer_subscription_confirmed");
+          break;
+        }
+      }
+      
+      log.debug({ subscriptionId }, "evm_ws_subscribed");
       return;
     }
     
@@ -177,15 +227,160 @@ export class EvmWsState {
       
       // Check pending tx confirmations
       this.checkPendingTx();
+      
+      // Check pending transfer waiters by fetching logs for this block
+      if (this.transferWaiters.size > 0) {
+        this.checkTransferWaitersOnNewBlock(blockNumber).catch(e => {
+          log.warn({ err: e.message }, "transfer_waiter_block_check_failed");
+        });
+      }
     }
     
     // Handle logs subscription (for tx-specific watching)
     if (msg.method === "eth_subscription" && msg.params?.result?.transactionHash) {
-      const txHash = msg.params.result.transactionHash.toLowerCase();
+      const logResult = msg.params.result;
+      const txHash = logResult.transactionHash.toLowerCase();
+      
+      // Check if this is a tx waiter
       const waiter = this.txWaiters.get(txHash);
       if (waiter) {
         // Log received for our tx - fetch full receipt
         this.confirmTx(waiter);
+      }
+      
+      // Check if this is a Transfer event for a transfer waiter
+      // Try subscription mapping first, then fallback to matching by token+recipient
+      if (logResult.topics?.[0] === ERC20_TRANSFER_TOPIC) {
+        const subscriptionId = msg.params?.subscription;
+        let transferWaiter: TransferWaiter | undefined;
+        
+        // Try subscription ID mapping
+        if (subscriptionId) {
+          const waiterKey = this.subscriptionToWaiter.get(subscriptionId);
+          if (waiterKey) {
+            transferWaiter = this.transferWaiters.get(waiterKey);
+          }
+        }
+        
+        // Fallback: match by token address (even if subscription ID not yet mapped)
+        if (!transferWaiter && logResult.address) {
+          const tokenAddr = (logResult.address as string).toLowerCase();
+          for (const [key, waiter] of this.transferWaiters.entries()) {
+            if (waiter.token.toLowerCase() === tokenAddr) {
+              transferWaiter = waiter;
+              break;
+            }
+          }
+        }
+        
+        if (transferWaiter) {
+          this.handleTransferLog(transferWaiter, logResult);
+        }
+      }
+    }
+  }
+  
+  private handleTransferLog(waiter: TransferWaiter, logResult: any): void {
+    try {
+      // Decode Transfer event: topics[2] = to (recipient), data = amount
+      const toTopic = logResult.topics?.[2];
+      if (!toTopic) return;
+      
+      // Check recipient matches (padded to 32 bytes)
+      const expectedRecipient = '0x' + waiter.recipient.slice(2).toLowerCase().padStart(64, '0');
+      if (toTopic.toLowerCase() !== expectedRecipient) return;
+      
+      // Decode amount from data
+      const amount = BigInt(logResult.data);
+      
+      // Check minimum amount (with 0.01% tolerance)
+      const tolerance = waiter.minAmount / 10000n;
+      if (amount + tolerance < waiter.minAmount) {
+        log.debug({ amount: amount.toString(), minAmount: waiter.minAmount.toString() }, "evm_transfer_amount_too_low");
+        return;
+      }
+      
+      // Success! Clean up and resolve
+      const waiterKey = `${waiter.token.toLowerCase()}:${waiter.recipient.toLowerCase()}`;
+      this.transferWaiters.delete(waiterKey);
+      if (waiter.subscriptionId) {
+        this.subscriptionToWaiter.delete(waiter.subscriptionId);
+      }
+      clearTimeout(waiter.timeoutId);
+      
+      const confirmTime = Date.now() - waiter.t0;
+      log.info({ 
+        token: waiter.token,
+        amount: amount.toString(),
+        txHash: logResult.transactionHash,
+        confirmTime
+      }, "evm_transfer_confirmed");
+      
+      waiter.resolve({
+        txHash: logResult.transactionHash as `0x${string}`,
+        amount,
+        blockNumber: BigInt(logResult.blockNumber)
+      });
+    } catch (e: any) {
+      log.warn({ err: e.message }, "evm_transfer_log_decode_error");
+    }
+  }
+
+  /**
+   * Check for Transfer events in recent blocks (fallback when logs subscription not supported)
+   * Called on each newHeads notification
+   * 
+   * NOTE: We query multiple blocks because Alchemy has indexing lag - logs for a block
+   * may not be available immediately when newHeads is received
+   */
+  private async checkTransferWaitersOnNewBlock(blockNumber: bigint): Promise<void> {
+    if (this.transferWaiters.size === 0) return;
+    
+    // Query last 10 blocks to handle potential indexing lag
+    const fromBlock = blockNumber > 10n ? blockNumber - 10n : 0n;
+    
+    // Group waiters by token for efficient batch querying
+    const tokenWaiters = new Map<string, TransferWaiter[]>();
+    for (const [key, waiter] of this.transferWaiters.entries()) {
+      const tokenLower = waiter.token.toLowerCase();
+      const existing = tokenWaiters.get(tokenLower) || [];
+      existing.push(waiter);
+      tokenWaiters.set(tokenLower, existing);
+    }
+    
+    // Query logs for each token using NATIVE RPC (more reliable than Alchemy)
+    for (const [tokenAddr, waiters] of tokenWaiters.entries()) {
+      try {
+        const fromBlockHex = `0x${fromBlock.toString(16)}`;
+        const toBlockHex = `0x${blockNumber.toString(16)}`;
+        const logs = await this.nativeRpcClient.request({
+          method: 'eth_getLogs',
+          params: [{
+            address: tokenAddr,
+            fromBlock: fromBlockHex,
+            toBlock: toBlockHex,
+            topics: [ERC20_TRANSFER_TOPIC]
+          }]
+        });
+        
+        if (!logs || !Array.isArray(logs) || logs.length === 0) continue;
+        
+        // Check each log against our waiters
+        for (const logEntry of logs) {
+          const toTopic = logEntry.topics?.[2];
+          
+          for (const waiter of waiters) {
+            if (!toTopic) continue;
+            
+            const expectedRecipient = '0x' + waiter.recipient.slice(2).toLowerCase().padStart(64, '0');
+            if (toTopic.toLowerCase() !== expectedRecipient) continue;
+            
+            // Found a matching Transfer
+            this.handleTransferLog(waiter, logEntry);
+          }
+        }
+      } catch (e: any) {
+        log.warn({ err: e.message, token: tokenAddr, block: blockNumber.toString() }, "evm_block_logs_fetch_error");
       }
     }
   }
@@ -307,6 +502,66 @@ export class EvmWsState {
       method: "eth_subscribe",
       params: ["logs", { address, topics }]
     }));
+  }
+
+  /**
+   * Wait for a Transfer event to a specific recipient
+   * Subscribes to logs BEFORE the transaction is sent for instant detection
+   * Much faster than polling (~100ms vs 2-3s)
+   */
+  async waitForTransfer(opts: {
+    token: `0x${string}`;
+    recipient: `0x${string}`;
+    minAmount: bigint;
+    timeoutMs?: number;
+  }): Promise<{ txHash: `0x${string}`; amount: bigint; blockNumber: bigint; confirmTime: number }> {
+    const { token, recipient, minAmount, timeoutMs = 30000 } = opts;
+    const t0 = Date.now();
+    const waiterKey = `${token.toLowerCase()}:${recipient.toLowerCase()}`;
+    
+    // Check if WS is connected
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      throw new Error("evm_ws_not_connected");
+    }
+    
+    return new Promise((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        this.transferWaiters.delete(waiterKey);
+        const waiter = this.transferWaiters.get(waiterKey);
+        if (waiter?.subscriptionId) {
+          this.subscriptionToWaiter.delete(waiter.subscriptionId);
+        }
+        reject(new Error(`transfer_timeout: no Transfer to ${recipient} after ${timeoutMs}ms`));
+      }, timeoutMs);
+      
+      const waiter: TransferWaiter = {
+        token,
+        recipient,
+        minAmount,
+        resolve: (result) => resolve({ ...result, confirmTime: Date.now() - t0 }),
+        reject,
+        t0,
+        timeoutId,
+      };
+      
+      this.transferWaiters.set(waiterKey, waiter);
+      
+      // Subscribe to Transfer events for this token to this recipient
+      // topics[0] = Transfer signature, topics[2] = to (recipient, indexed)
+      const recipientPadded = '0x' + recipient.slice(2).toLowerCase().padStart(64, '0');
+      
+      log.debug({ token, recipient }, "evm_subscribing_transfer");
+      
+      this.ws!.send(JSON.stringify({
+        jsonrpc: "2.0",
+        id: Date.now(),
+        method: "eth_subscribe",
+        params: ["logs", { 
+          address: token,
+          topics: [ERC20_TRANSFER_TOPIC, null, recipientPadded]
+        }]
+      }));
+    });
   }
 
   // ==================== Gas Price ====================

@@ -306,6 +306,30 @@ async function handleLine(line: string, socket: net.Socket, state: DaemonState, 
         return reply(socket, id, true, { ok: true });
       }
 
+      case "evmWaitForTransfer": {
+        if (!evmWsState) {
+          return reply(socket, id, false, "evm_ws_not_configured");
+        }
+        const { token, recipient, minAmount, timeoutMs } = req.params ?? {};
+        if (!token || !recipient || !minAmount) {
+          return reply(socket, id, false, "missing_params: token, recipient, minAmount required");
+        }
+        evmWsState.waitForTransfer({
+          token: token as `0x${string}`,
+          recipient: recipient as `0x${string}`,
+          minAmount: BigInt(minAmount),
+          timeoutMs: Number(timeoutMs) || 30000
+        })
+          .then((result) => reply(socket, id, true, {
+            txHash: result.txHash,
+            amount: result.amount.toString(),
+            blockNumber: result.blockNumber.toString(),
+            confirmTime: result.confirmTime,
+          }))
+          .catch((e: any) => reply(socket, id, false, e?.message ?? String(e)));
+        return;
+      }
+
       // ==================== Core Methods ====================
 
       case "getBestBidAsk": {
@@ -376,6 +400,7 @@ async function handleLine(line: string, socket: net.Socket, state: DaemonState, 
           .catch((e: any) => reply(socket, id, false, e?.message ?? String(e)));
         return;
       }
+
 
       case "getBalance": {
         const { user, tokenId } = req.params ?? {};
