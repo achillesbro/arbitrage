@@ -192,26 +192,8 @@ export class BalanceSvc {
     minDelta: bigint,
     timeoutMs: number
   ): Promise<{ ok: boolean; delta: bigint }> {
-    // Try daemon first
-    if (this.daemon && this.daemon.isConnected) {
-      try {
-        const result = await this.daemon.call("waitForBalanceIncrease", {
-          user,
-          tokenId,
-          minDelta: minDelta.toString(),
-          timeoutMs
-        });
-        return {
-          ok: result.ok,
-          delta: BigInt(result.delta)
-        };
-      } catch (e) {
-        // Fall through to WS/HTTP
-        if (process.env.LOG_LEVEL === "debug") {
-          console.warn("[BalanceSvc] Daemon waitForBalanceIncrease failed, falling back:", e);
-        }
-      }
-    }
+    // Skip daemon for balance increase - its WS subscription doesn't work
+    // Go straight to HTTP polling which is reliable
 
     // Check current balance
     const userCache = this.balanceCache.get(user);
@@ -246,14 +228,21 @@ export class BalanceSvc {
     // Fallback to HTTP polling
     const start = Date.now();
     let prevBalance = currentBalance;
+    let pollCount = 0;
 
     while (Date.now() - start < timeoutMs) {
+      pollCount++;
       const balances = await this.fetchAll(user);
       const balance = balances.find(b => b.tokenId === tokenId);
       const nowBalance = balance?.total ?? 0n;
       const delta = nowBalance - prevBalance;
 
+      if (pollCount <= 3) {
+        console.log(`[BalanceSvc] Poll #${pollCount}: tokenId=${tokenId}, nowBalance=${nowBalance}, prevBalance=${prevBalance}, delta=${delta}, minDelta=${minDelta}`);
+      }
+
       if (delta >= minDelta) {
+        console.log(`[BalanceSvc] Balance increase detected after ${pollCount} polls`);
         return { ok: true, delta };
       }
 

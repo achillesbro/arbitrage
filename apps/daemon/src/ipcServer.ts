@@ -401,6 +401,17 @@ async function handleLine(line: string, socket: net.Socket, state: DaemonState, 
         return;
       }
 
+      case "waitForSpotTransfer": {
+        const { token, recipient, minAmount, timeoutMs } = req.params ?? {};
+        if (!token || !recipient) {
+          return reply(socket, id, false, "missing required params: token, recipient");
+        }
+        (state as any)
+          .waitForSpotTransfer?.(String(token), String(recipient), Number(minAmount ?? 0), Number(timeoutMs) || 30000)
+          .then((result: { ok: boolean; amount: number; hash?: string }) => reply(socket, id, true, result))
+          .catch((e: any) => reply(socket, id, false, e?.message ?? String(e)));
+        return;
+      }
 
       case "getBalance": {
         const { user, tokenId } = req.params ?? {};

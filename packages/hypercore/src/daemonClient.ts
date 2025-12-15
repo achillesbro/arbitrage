@@ -308,4 +308,22 @@ export class DaemonClient {
       timeoutMs: opts.timeoutMs ?? 30000
     });
   }
+
+  /**
+   * Wait for a spot transfer to a recipient via userNonFundingLedgerUpdates
+   * Used for EVM→Core bridge detection in real-time
+   */
+  async waitForSpotTransfer(opts: {
+    token: string;      // Token symbol (e.g., "KNTQ")
+    recipient: string;  // Recipient address
+    minAmount: number;  // Minimum amount (human readable)
+    timeoutMs?: number;
+  }): Promise<{ ok: boolean; amount: number; hash?: string }> {
+    return this.call("waitForSpotTransfer", {
+      token: opts.token,
+      recipient: opts.recipient,
+      minAmount: opts.minAmount,
+      timeoutMs: opts.timeoutMs ?? 30000
+    });
+  }
 }

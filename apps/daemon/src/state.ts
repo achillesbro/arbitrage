@@ -71,6 +71,7 @@ export class DaemonState {
   private rawSpotMeta: any = null; // Store raw spotMeta for registry
   private tokensBySymbol = new Map<string, SpotToken>();
   private tokenById = new Map<number, SpotToken>();
+  private tokensByIndex = new Map<number, SpotToken>(); // Lookup by index for balance messages
   private pairIndexBySymbols = new Map<string, number>(); // "BASE/QUOTE" -> pairIndex
   private coinByPairIndex = new Map<number, string>(); // 123 -> "@123"
   private http: CoreHttp;
@@ -86,6 +87,14 @@ export class DaemonState {
   // Books (on-demand)
   private bbo = new Map<string, BBO>(); // coinId -> BBO
   private bookSubs = new Map<string, { ref: number; timer?: NodeJS.Timeout }>();
+  
+  // Spot transfer waiters (for EVM→Core bridge detection)
+  private spotTransferWaiters = new Map<string, {
+    token: string;
+    minAmount: number;
+    resolve: (result: { ok: boolean; amount: number; hash?: string }) => void;
+    timeoutId: NodeJS.Timeout;
+  }>();
   private bookLru = new LruSet<string>(64); // cap concurrent books
   private readonly BOOK_IDLE_MS = 45_000;
 
@@ -190,7 +199,8 @@ export class DaemonState {
           if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify({ method: "subscribe", subscription: { type: "allMids" } }));
             this.ws.send(JSON.stringify({ method: "subscribe", subscription: { type: "userFills", user: this.user } }));
-            this.ws.send(JSON.stringify({ method: "subscribe", subscription: { type: "spotClearinghouseState", user: this.user } }));
+            this.ws.send(JSON.stringify({ method: "subscribe", subscription: { type: "userNonFundingLedgerUpdates", user: this.user } }));
+            log.info({ user: this.user }, "ws_subscriptions_sent");
             this.subsReady = true;
           }
           onOpen();
@@ -206,12 +216,18 @@ export class DaemonState {
 
     // Route messages (set up before connect to catch early messages)
     if (this.ws) {
+      let messageCount = 0;
       this.ws.on("message", (buf: Buffer) => {
+      messageCount++;
       let msg: any;
       try {
         msg = JSON.parse(buf.toString());
       } catch {
         return;
+      }
+      // Log every 1000th message to confirm WS is active
+      if (messageCount % 1000 === 0) {
+        log.debug({ messageCount, channel: msg.channel }, "ws_heartbeat");
       }
       if (msg.channel === "allMids" && msg.data) {
         // allMids format: { mids: { "@107": "26.9975", "BTC": "90000.5", ... } }
@@ -263,7 +279,16 @@ export class DaemonState {
         }
       }
       if (msg.channel === "spotClearinghouseState" && msg.data) {
+        log.info({ user: msg.data?.user, balanceCount: msg.data?.balances?.length }, "spotClearinghouseState_received");
         this.onBalances(msg.data);
+      }
+      // Log subscription confirmations
+      if (msg.channel === "subscriptionResponse") {
+        log.info({ method: msg.data?.method, subscription: msg.data?.subscription }, "ws_subscription_response");
+      }
+      // Handle userNonFundingLedgerUpdates for spotTransfer detection
+      if (msg.channel === "userNonFundingLedgerUpdates" && msg.data) {
+        this.onLedgerUpdate(msg.data);
       }
       if (msg.channel === "l2Book" && msg.data?.levels) {
         const coin = msg.data.coin ?? msg.data.id;
@@ -350,6 +375,40 @@ export class DaemonState {
     this.balances.set(u, map);
   }
 
+  /** Handle userNonFundingLedgerUpdates for real-time spotTransfer detection */
+  private onLedgerUpdate(data: any) {
+    // Data format: { user: "...", nonFundingLedgerUpdates: [...] }
+    const updates = data?.nonFundingLedgerUpdates ?? [];
+    
+    for (const update of updates) {
+      const delta = update.delta;
+      if (!delta) continue;
+      
+      // Only care about spotTransfer type
+      if (delta.type !== "spotTransfer") continue;
+      
+      // WsSpotTransfer: { type, token, amount, usdcValue, user, destination, fee }
+      const token = delta.token as string;
+      const amount = Number(delta.amount ?? 0);
+      const destination = (delta.destination ?? "").toLowerCase();
+      const hash = update.hash;
+      
+      log.info({ type: delta.type, token, amount, destination, hash }, "spotTransfer_received");
+      
+      // Check if we have a waiter for this transfer
+      // Key format: "token:recipient" (we're the recipient for EVM→Core)
+      const waiterKey = `${token}:${destination}`;
+      const waiter = this.spotTransferWaiters.get(waiterKey);
+      
+      if (waiter && amount >= waiter.minAmount) {
+        clearTimeout(waiter.timeoutId);
+        this.spotTransferWaiters.delete(waiterKey);
+        log.info({ token, amount, minAmount: waiter.minAmount, hash }, "spotTransfer_matched");
+        waiter.resolve({ ok: true, amount, hash });
+      }
+    }
+  }
+
   private async loadSpotMeta() {
     try {
       const meta = await this.http.info<any>({ type: "spotMeta" });
@@ -366,9 +425,10 @@ export class DaemonState {
         const decimals = Number(token.szDecimals ?? 6);
         tokenMetadata.set(index, { symbol, decimals, tokenId });
         if (symbol) {
-          const t: SpotToken = { tokenId, symbol, decimals };
+          const t: SpotToken = { tokenId: index, symbol, decimals }; // Use index as tokenId for lookups
           this.tokensBySymbol.set(symbol, t);
-          this.tokenById.set(tokenId, t);
+          this.tokensByIndex.set(index, t); // Store by index for balance lookups
+          this.tokenById.set(tokenId, t); // Also store by parsed tokenId if needed elsewhere
         }
       }
 
@@ -392,7 +452,8 @@ export class DaemonState {
       }
 
       this.metaReady = true;
-      log.info({ tokens: this.tokensBySymbol.size, pairs: this.pairIndexBySymbols.size }, "spotMeta_loaded");
+      const kntq = this.tokensByIndex.get(124);
+      log.info({ tokens: this.tokensBySymbol.size, pairs: this.pairIndexBySymbols.size, kntqTest: kntq ? { symbol: kntq.symbol, decimals: kntq.decimals } : null }, "spotMeta_loaded");
     } catch (e: any) {
       log.error({ err: e }, "spotMeta_load_failed");
       throw new Error("spotMeta_load_failed");
@@ -418,8 +479,8 @@ export class DaemonState {
     return t ? t.tokenId : null;
   }
 
-  getDecimals(tokenId: number) {
-    const t = this.tokenById.get(tokenId);
+  getDecimals(tokenIndex: number) {
+    const t = this.tokensByIndex.get(tokenIndex);
     return t ? t.decimals : null;
   }
 
@@ -669,7 +730,7 @@ export class DaemonState {
     const decimals = this.getDecimals(tokenId) ?? 6;
     const start = this.balances.get(u)?.get(tokenId) ?? 0n;
     
-    log.debug({ user: u, tokenId, minDelta: minDelta.toString(), start: start.toString(), decimals }, "waitForBalanceIncrease_start");
+    log.info({ user: u, tokenId, minDelta: minDelta.toString(), start: start.toString(), decimals }, "waitForBalanceIncrease_start");
 
     return new Promise((res) => {
       let lastDelta = 0n;
@@ -685,15 +746,21 @@ export class DaemonState {
         
         // The WS message includes user in data for our subscription
         const msgUser = (msg.data?.user ?? "").toLowerCase();
+        log.info({ msgUser, expectedUser: u, balanceCount: msg.data?.balances?.length }, "waitForBalanceIncrease_msg");
+        
         if (msgUser && msgUser !== u) return;
         
         const balEntry = msg.data?.balances?.find((b: any) => Number(b.tokenId ?? b.token) === tokenId);
-        if (!balEntry) return;
+        if (!balEntry) {
+          const availableTokens = msg.data?.balances?.map((b: any) => Number(b.tokenId ?? b.token)).slice(0, 10);
+          log.info({ tokenId, availableTokens }, "waitForBalanceIncrease_token_not_in_msg");
+          return;
+        }
         
         const cur = parseDecimalToBigInt(balEntry.total ?? "0", decimals);
         lastDelta = cur - start;
         
-        log.debug({ tokenId, cur: cur.toString(), start: start.toString(), delta: lastDelta.toString(), minDelta: minDelta.toString() }, "waitForBalanceIncrease_update");
+        log.info({ tokenId, cur: cur.toString(), start: start.toString(), delta: lastDelta.toString(), minDelta: minDelta.toString() }, "waitForBalanceIncrease_update");
         
         if (lastDelta >= minDelta) {
           cleanup();
@@ -716,7 +783,35 @@ export class DaemonState {
     });
   }
 
-
+  /**
+   * Wait for a spot transfer to a recipient via userNonFundingLedgerUpdates
+   * This is the real-time method for EVM→Core bridge detection
+   */
+  waitForSpotTransfer(
+    token: string,      // Token symbol (e.g., "KNTQ")
+    recipient: string,  // Recipient address (our address for EVM→Core)
+    minAmount: number,  // Minimum amount (human readable)
+    timeoutMs = 30000
+  ): Promise<{ ok: boolean; amount: number; hash?: string }> {
+    const waiterKey = `${token}:${recipient.toLowerCase()}`;
+    
+    log.info({ token, recipient, minAmount, timeoutMs, waiterKey }, "waitForSpotTransfer_start");
+    
+    return new Promise((resolve) => {
+      const timeoutId = setTimeout(() => {
+        this.spotTransferWaiters.delete(waiterKey);
+        log.warn({ token, recipient, minAmount, timeoutMs }, "waitForSpotTransfer_timeout");
+        resolve({ ok: false, amount: 0 });
+      }, timeoutMs);
+      
+      this.spotTransferWaiters.set(waiterKey, {
+        token,
+        minAmount,
+        resolve,
+        timeoutId
+      });
+    });
+  }
 
   getBalance(user: string, tokenId: number): bigint | null {
     const u = user.toLowerCase();

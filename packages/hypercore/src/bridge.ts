@@ -363,23 +363,32 @@ export class CoreEvmBridge {
       const wallet = this.getEvmWallet();
       if (!wallet.account) throw new Error("WalletClient has no account");
       
-      // 2. Parallel: EVM decimals + Core balance snapshot
+      // 2. Get EVM decimals (cached, no Core balance needed for EVM→Core)
       const setupStart = Date.now();
-      const [erc20Decimals, before] = await Promise.all([
-        this.getEvmDecimals(pub, evmToken, meta.decimals),
-        this.balanceSvc.fetchAll(this.coreAccount.address)
-      ]);
-      timings.parallelSetup = Date.now() - setupStart;
+      const erc20Decimals = await this.getEvmDecimals(pub, evmToken, meta.decimals);
+      timings.evmDecimals = Date.now() - setupStart;
       
       const amt = parseUnits(params.amountHuman, erc20Decimals);
-      const prevCore = before.find(b => b.tokenId === meta.id)?.total ?? 0n;
       
       const systemAddress =
         meta.symbol === "HYPE"
           ? HYPE_CORE_SYSTEM_ADDRESS
           : coreSystemAddressFromTokenIndex(meta.id);
       
-      // 3. Submit EVM transfer
+      // 3. Start listening for spot transfer BEFORE submitting (reduces latency)
+      const minAmount = parseFloat(params.amountHuman);
+      let transferPromise: Promise<{ ok: boolean; amount?: number; hash?: string }> | null = null;
+      
+      if (this.daemon && this.daemon.isConnected) {
+        transferPromise = this.daemon.waitForSpotTransfer({
+          token: meta.symbol,
+          recipient: this.coreAccount.address,
+          minAmount,
+          timeoutMs: 15_000
+        });
+      }
+      
+      // 4. Submit EVM transfer
       const submitStart = Date.now();
       const txHash = await wallet.writeContract({
         address: evmToken,
@@ -391,23 +400,41 @@ export class CoreEvmBridge {
       });
       timings.evmSubmit = Date.now() - submitStart;
       
-      // 4. Wait for Core balance increase
+      // 5. Wait for Core spot transfer via daemon's userNonFundingLedgerUpdates
       const verifyStart = Date.now();
-      const expectedIncrease = strToScaledBigInt(params.amountHuman, meta.decimals);
+      let result: { ok: boolean; amount?: number; hash?: string };
       
-      const result = await this.balanceSvc.waitForBalanceIncrease(
+      if (transferPromise) {
+        try {
+          result = await transferPromise;
+          
+          if (result.ok) {
+            timings.settlementVerify = Date.now() - verifyStart;
+            const totalTime = Date.now() - start;
+            console.log(`[bridge] EVM→Core timing: tokenLookup=${timings.tokenLookup}ms, evmDecimals=${timings.evmDecimals}ms, evmSubmit=${timings.evmSubmit}ms, settlementVerify=${timings.settlementVerify}ms (WS), TOTAL=${totalTime}ms`);
+            return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited via WS (${timings.settlementVerify}ms)` };
+          }
+          console.log(`[bridge] WS detection timed out, falling back to HTTP polling...`);
+        } catch (e: any) {
+          console.log(`[bridge] WS detection failed: ${e.message}, falling back to HTTP polling...`);
+        }
+      }
+      
+      // Fallback: HTTP polling via balanceSvc
+      const expectedIncrease = strToScaledBigInt(params.amountHuman, meta.decimals);
+      result = await this.balanceSvc.waitForBalanceIncrease(
         this.coreAccount.address,
         meta.id,
         expectedIncrease,
-        30_000 // 30s timeout (was 120s)
+        15_000 // 15s HTTP polling timeout
       );
       timings.settlementVerify = Date.now() - verifyStart;
       
       const totalTime = Date.now() - start;
-      console.log(`[bridge] EVM→Core timing: tokenLookup=${timings.tokenLookup}ms, parallelSetup=${timings.parallelSetup}ms, evmSubmit=${timings.evmSubmit}ms, settlementVerify=${timings.settlementVerify}ms, TOTAL=${totalTime}ms`);
+      console.log(`[bridge] EVM→Core timing: tokenLookup=${timings.tokenLookup}ms, evmDecimals=${timings.evmDecimals}ms, evmSubmit=${timings.evmSubmit}ms, settlementVerify=${timings.settlementVerify}ms (HTTP), TOTAL=${totalTime}ms`);
         
       if (result.ok) {
-        return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited (${timings.settlementVerify}ms)` };
+        return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited via HTTP (${timings.settlementVerify}ms)` };
       }
       
       return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credit not observed within timeout" };
