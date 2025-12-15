@@ -33,6 +33,7 @@ export interface IOrderSvc {
     tif: "IOC" | "GTC";
   }): Promise<OrderPlaceResult>;
   waitFill(orderId: string, timeoutMs?: number): Promise<FillResultHelper | null>;
+  cancel?(assetId: number, orderId: string): Promise<void>;
 }
 
 export interface AcquireOpts {
@@ -66,6 +67,98 @@ function applyAgg(px: number, bps: number, isBuy: boolean) {
 }
 
 const SLIPPAGE_PCT = Number(process.env.MARKETABLE_EPS || "0.0005"); // 5 bps default
+const GTC_FALLBACK = process.env.GTC_FALLBACK !== "false"; // Enable GTC fallback by default
+
+/**
+ * Place order with IOC→GTC fallback for illiquid pairs.
+ * 1. Try IOC first (fastest path for liquid pairs)
+ * 2. If IOC fails due to no liquidity, place GTC order
+ * 3. Wait for fill with timeout
+ * 4. Cancel unfilled portion after timeout
+ */
+async function placeOrderWithFallback(
+  deps: EnvDeps,
+  params: {
+    assetId: number;
+    isBuy: boolean;
+    limitPx: number;
+    sz: number;
+    szDecimals: number;
+  },
+  fillTimeoutMs: number,
+  log: (s: string) => void
+): Promise<{ ok: true; fill: FillResultHelper } | { ok: false; error: string; detail?: string }> {
+  // Try IOC first
+  const iocRes = await deps.orders.placeLimitIOC({
+    ...params,
+    tif: "IOC"
+  });
+
+  // If IOC succeeded with fill, return immediately
+  if (iocRes.ok && iocRes.orderId) {
+    const immediateFill = (iocRes as any).immediateFill;
+    if (immediateFill && immediateFill.filledSz > 0) {
+      return { ok: true, fill: immediateFill };
+    }
+    
+    // Wait for fill
+    const fill = await deps.orders.waitFill(iocRes.orderId, fillTimeoutMs);
+    if (fill && fill.filledSz > 0) {
+      return { ok: true, fill };
+    }
+  }
+
+  // IOC failed - check if due to no liquidity
+  const isNoLiquidity = iocRes.err?.includes("could not immediately match") || 
+                        iocRes.err?.includes("no resting orders") ||
+                        iocRes.err?.includes("IOC");
+
+  if (!isNoLiquidity || !GTC_FALLBACK) {
+    return { ok: false, error: "IOC_REJECTED", detail: iocRes.err ?? "unknown" };
+  }
+
+  // Fallback to GTC for illiquid pairs
+  log(`[order] IOC failed (no liquidity), trying GTC fallback...`);
+  
+  const gtcRes = await deps.orders.placeLimitIOC({
+    ...params,
+    tif: "GTC"
+  });
+
+  if (!gtcRes.ok || !gtcRes.orderId) {
+    return { ok: false, error: "GTC_REJECTED", detail: gtcRes.err ?? "unknown" };
+  }
+
+  // Wait for fill with timeout
+  const startWait = Date.now();
+  let fill: FillResultHelper | null = null;
+  
+  // Check for immediate fill first
+  const immediateFill = (gtcRes as any).immediateFill;
+  if (immediateFill && immediateFill.filledSz > 0) {
+    fill = immediateFill;
+  } else {
+    // Poll for fill
+    fill = await deps.orders.waitFill(gtcRes.orderId, fillTimeoutMs);
+  }
+
+  if (fill && fill.filledSz > 0) {
+    log(`[order] GTC filled: ${fill.filledSz} @ ${fill.avgPx}`);
+    return { ok: true, fill };
+  }
+
+  // Timeout - try to cancel unfilled order
+  if (deps.orders.cancel) {
+    try {
+      await deps.orders.cancel(params.assetId, gtcRes.orderId);
+      log(`[order] GTC order cancelled after timeout`);
+    } catch (e: any) {
+      log(`[order] GTC cancel failed: ${e.message}`);
+    }
+  }
+
+  return { ok: false, error: "GTC_TIMEOUT", detail: `Order not filled within ${fillTimeoutMs}ms` };
+}
 
 /** BUY target BASE token with at most 2 hops; sources = any held stable */
 export async function acquireBaseFast(
@@ -171,26 +264,27 @@ export async function acquireBaseFast(
     // Use marketable limit: ask * (1 + ε) for buys
     const lim = best.ask * (1 + SLIPPAGE_PCT);
 
-    const res = await deps.orders.placeLimitIOC({
+    const orderResult = await placeOrderWithFallback(
+      deps,
+      {
       assetId: pair.assetId,
       isBuy: true,
       limitPx: lim,
       sz: targetBaseSize,
       szDecimals: baseMeta.szDecimals,
-      tif: "IOC"
-    });
+      },
+      fillTimeoutMs,
+      log
+    );
 
-    if (!res.ok || !res.orderId) return { error: "IOC_REJECTED", detail: res.err ?? "unknown" };
-
-    // Check if we got immediate fill from placement response
-    const immediateFill = (res as any).immediateFill;
-    const fill = immediateFill || await deps.orders.waitFill(res.orderId, fillTimeoutMs);
-    if (!fill) return { error: "FILL_TIMEOUT", hop: 1 };
+    if (!orderResult.ok) {
+      return { error: orderResult.error, detail: orderResult.detail, hop: 1 };
+    }
 
     return {
       ok: true,
       hops: 1,
-      fills: [{ pair: `${targetBase}/${best.q}`, side: "buy", base: fill.filledSz, px: fill.avgPx }]
+      fills: [{ pair: `${targetBase}/${best.q}`, side: "buy", base: orderResult.fill.filledSz, px: orderResult.fill.avgPx }]
     };
         }
       }
@@ -252,26 +346,27 @@ export async function acquireBaseFast(
       // Use marketable limit for hop 2
       const lim2 = h2Plan.vwap * (1 + SLIPPAGE_PCT);
 
-      const res2 = await deps.orders.placeLimitIOC({
+      const orderResult2 = await placeOrderWithFallback(
+        deps,
+        {
         assetId: pair2.assetId,
         isBuy: true,
         limitPx: lim2,
         sz: targetBaseSize,
         szDecimals: baseMeta.szDecimals,
-        tif: "IOC"
-      });
+        },
+        fillTimeoutMs,
+        log
+      );
 
-      if (!res2.ok || !res2.orderId)
-        return { error: "IOC_REJECTED", hop: 2, detail: res2.err ?? "unknown" };
-
-      const immediateFill2 = (res2 as any).immediateFill;
-      const fill2 = immediateFill2 || await deps.orders.waitFill(res2.orderId, fillTimeoutMs);
-      if (!fill2) return { error: "FILL_TIMEOUT", hop: 2 };
+      if (!orderResult2.ok) {
+        return { error: orderResult2.error, hop: 2, detail: orderResult2.detail };
+      }
 
       return {
         ok: true,
         hops: 1,
-        fills: [{ pair: `${targetBase}/${Q}`, side: "buy", base: fill2.filledSz, px: fill2.avgPx }]
+        fills: [{ pair: `${targetBase}/${Q}`, side: "buy", base: orderResult2.fill.filledSz, px: orderResult2.fill.avgPx }]
       };
     }
 
@@ -342,21 +437,23 @@ export async function acquireBaseFast(
     // Use marketable limit for hop 1
     const lim1 = h1SideBuyBase ? h1Vwap * (1 + SLIPPAGE_PCT) : h1Vwap * (1 - SLIPPAGE_PCT);
 
-    const res1 = await deps.orders.placeLimitIOC({
+    const orderResult1 = await placeOrderWithFallback(
+      deps,
+      {
       assetId: pair1.assetId,
       isBuy: h1SideBuyBase,
       limitPx: lim1,
       sz: h1Sz,
       szDecimals: baseMeta1.szDecimals,
-      tif: "IOC"
-    });
+      },
+      fillTimeoutMs,
+      log
+    );
 
-    if (!res1.ok || !res1.orderId)
-      return { error: "IOC_REJECTED", hop: 1, detail: res1.err ?? "unknown" };
-
-    const immediateFill1 = (res1 as any).immediateFill;
-    const fill1 = immediateFill1 || await deps.orders.waitFill(res1.orderId, fillTimeoutMs);
-    if (!fill1) return { error: "FILL_TIMEOUT", hop: 1 };
+    if (!orderResult1.ok) {
+      return { error: orderResult1.error, hop: 1, detail: orderResult1.detail };
+    }
+    const fill1 = orderResult1.fill;
 
     // Infer Q received
     const qReceived = h1SideBuyBase
@@ -379,28 +476,29 @@ export async function acquireBaseFast(
     const lim2 = latest.askPx * (1 + SLIPPAGE_PCT);
     const baseTarget2 = Math.min(targetBaseSize, qReceived / Math.max(latest.askPx, 1e-12));
 
-    const res2 = await deps.orders.placeLimitIOC({
+    const orderResult2 = await placeOrderWithFallback(
+      deps,
+      {
       assetId: pair2.assetId,
       isBuy: true,
       limitPx: lim2,
       sz: baseTarget2,
       szDecimals: baseMeta2.szDecimals,
-      tif: "IOC"
-    });
+      },
+      fillTimeoutMs,
+      log
+    );
 
-    if (!res2.ok || !res2.orderId)
-      return { error: "IOC_REJECTED", hop: 2, detail: res2.err ?? "unknown" };
-
-    const immediateFill2 = (res2 as any).immediateFill;
-    const fill2 = immediateFill2 || await deps.orders.waitFill(res2.orderId, fillTimeoutMs);
-    if (!fill2) return { error: "FILL_TIMEOUT", hop: 2 };
+    if (!orderResult2.ok) {
+      return { error: orderResult2.error, hop: 2, detail: orderResult2.detail };
+    }
 
     return {
       ok: true,
       hops: 2,
       fills: [
         { pair: pairSym1, side: h1SideBuyBase ? "buy" : "sell", base: fill1.filledSz, px: fill1.avgPx },
-        { pair: `${targetBase}/${Q}`, side: "buy", base: fill2.filledSz, px: fill2.avgPx }
+        { pair: `${targetBase}/${Q}`, side: "buy", base: orderResult2.fill.filledSz, px: orderResult2.fill.avgPx }
       ]
     };
   }
@@ -447,11 +545,11 @@ export async function sellBaseToStableFast(
   if (stables.length === 0) return { error: "NO_ROUTE", detail: `no stable quote for ${base}` };
 
   // choose highest bid
-  let best: { q: string; bid: number } | null = null;
+  let best: { q: string; bid: number; ask: number } | null = null;
   for (const q of stables) {
-    const { bidPx } = await deps.market.bestBidAsk({ base, quote: q });
+    const { bidPx, askPx } = await deps.market.bestBidAsk({ base, quote: q });
     if (!isFinite(bidPx) || bidPx <= 0) continue;
-    if (!best || bidPx > best.bid) best = { q, bid: bidPx };
+    if (!best || bidPx > best.bid) best = { q, bid: bidPx, ask: askPx };
   }
 
   if (!best) return { error: "BOOK_UNAVAILABLE" };
@@ -463,26 +561,39 @@ export async function sellBaseToStableFast(
   if (!baseMeta) return { error: "TOKEN_MISSING", detail: base };
 
     // Use marketable limit: bid * (1 - ε) for sells
-    const lim = best.bid * (1 - SLIPPAGE_PCT);
+  // For illiquid pairs, we may need to be more aggressive
+  const spread = (best.ask - best.bid) / best.bid;
+  const isIlliquid = spread > 0.003; // >0.3% spread = illiquid
+  
+  // For illiquid pairs, place at mid-price to increase fill probability
+  const lim = isIlliquid 
+    ? (best.bid + best.ask) / 2 * (1 - SLIPPAGE_PCT)  // Mid-price for illiquid
+    : best.bid * (1 - SLIPPAGE_PCT);                   // Best bid for liquid
+  
+  if (isIlliquid) {
+    log(`[sell] Illiquid pair detected (spread=${(spread * 100).toFixed(2)}%), using mid-price ${lim.toFixed(6)}`);
+  }
 
-  const res = await deps.orders.placeLimitIOC({
+  const orderResult = await placeOrderWithFallback(
+    deps,
+    {
     assetId: pair.assetId,
     isBuy: false,
     limitPx: lim,
     sz: baseSize,
     szDecimals: baseMeta.szDecimals,
-    tif: "IOC"
-  });
+    },
+    fillTimeoutMs,
+    log
+  );
 
-  if (!res.ok || !res.orderId) return { error: "IOC_REJECTED", detail: res.err ?? "unknown" };
-
-  const immediateFill = (res as any).immediateFill;
-  const fill = immediateFill || await deps.orders.waitFill(res.orderId, fillTimeoutMs);
-  if (!fill) return { error: "FILL_TIMEOUT" };
+  if (!orderResult.ok) {
+    return { error: orderResult.error, detail: orderResult.detail };
+  }
 
   return {
     ok: true,
     hops: 1,
-    fills: [{ pair: `${base}/${best.q}`, side: "sell", base: fill.filledSz, px: fill.avgPx }]
+    fills: [{ pair: `${base}/${best.q}`, side: "sell", base: orderResult.fill.filledSz, px: orderResult.fill.avgPx }]
   };
 }

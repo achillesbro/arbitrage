@@ -96,5 +96,27 @@
     "liquidityOK": true,
     "src": "onchain",
     "ts": 1765295679401
+  },
+  "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5": {
+    "pool": "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5",
+    "family": "univ3",
+    "token0": "0x000000000000780555bD0BCA3791f89f9542c2d6",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "fee": 10000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765789398736
+  },
+  "0x2e2f48dd70d845e72b720b38fd252478f127355d": {
+    "pool": "0x2e2f48dd70d845e72b720b38fd252478f127355d",
+    "family": "univ3",
+    "token0": "0x3B4575E689DEd21CAAD31d64C4df1f10F3B2CedF",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "fee": 3000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1765793296528
   }
 }

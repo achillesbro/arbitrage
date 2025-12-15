@@ -6,8 +6,6 @@ type AggFill = { orderId: number; filledSz: number; avgPx: number; lastPx: numbe
 
 type PlaceOrderResult = { orderId: number | null; status: any; t_ack: number; path: "ws" | "http" | "ws->http" };
 
-type FillAgg = { orderId: number; filledSz: number; avgPx: number; lastPx: number; done?: boolean };
-
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const now = () => Date.now();
@@ -400,11 +398,20 @@ export class DaemonState {
       const waiterKey = `${token}:${destination}`;
       const waiter = this.spotTransferWaiters.get(waiterKey);
       
-      if (waiter && amount >= waiter.minAmount) {
+      if (waiter) {
+        // Use tolerance for decimal truncation (API may truncate to 8 decimals)
+        // Accept if amount is within 0.01% (1 bps) of minAmount
+        const tolerance = waiter.minAmount * 0.0001;
+        const isMatch = amount >= waiter.minAmount - tolerance;
+        
+        log.info({ token, amount, minAmount: waiter.minAmount, tolerance, isMatch, hash }, "spotTransfer_check");
+        
+        if (isMatch) {
         clearTimeout(waiter.timeoutId);
         this.spotTransferWaiters.delete(waiterKey);
         log.info({ token, amount, minAmount: waiter.minAmount, hash }, "spotTransfer_matched");
         waiter.resolve({ ok: true, amount, hash });
+        }
       }
     }
   }

@@ -348,6 +348,13 @@ export class EvmWsState {
       tokenWaiters.set(tokenLower, existing);
     }
     
+    log.info({ 
+      block: blockNumber.toString(), 
+      fromBlock: fromBlock.toString(),
+      waitersCount: this.transferWaiters.size,
+      tokens: Array.from(tokenWaiters.keys())
+    }, "evm_transfer_block_check");
+    
     // Query logs for each token using NATIVE RPC (more reliable than Alchemy)
     for (const [tokenAddr, waiters] of tokenWaiters.entries()) {
       try {
@@ -363,6 +370,11 @@ export class EvmWsState {
           }]
         });
         
+        const logsFound = logs?.length ?? 0;
+        if (logsFound > 0) {
+          log.info({ token: tokenAddr, fromBlock: fromBlockHex, toBlock: toBlockHex, logsFound }, "evm_transfer_logs_found");
+        }
+        
         if (!logs || !Array.isArray(logs) || logs.length === 0) continue;
         
         // Check each log against our waiters
@@ -373,7 +385,18 @@ export class EvmWsState {
             if (!toTopic) continue;
             
             const expectedRecipient = '0x' + waiter.recipient.slice(2).toLowerCase().padStart(64, '0');
-            if (toTopic.toLowerCase() !== expectedRecipient) continue;
+            const matches = toTopic.toLowerCase() === expectedRecipient;
+            
+            if (matches) {
+              log.info({
+                token: tokenAddr,
+                recipient: waiter.recipient,
+                toTopic,
+                expectedRecipient
+              }, "evm_transfer_log_matched");
+            }
+            
+            if (!matches) continue;
             
             // Found a matching Transfer
             this.handleTransferLog(waiter, logEntry);
@@ -526,11 +549,11 @@ export class EvmWsState {
     
     return new Promise((resolve, reject) => {
       const timeoutId = setTimeout(() => {
-        this.transferWaiters.delete(waiterKey);
         const waiter = this.transferWaiters.get(waiterKey);
         if (waiter?.subscriptionId) {
           this.subscriptionToWaiter.delete(waiter.subscriptionId);
         }
+        this.transferWaiters.delete(waiterKey);
         reject(new Error(`transfer_timeout: no Transfer to ${recipient} after ${timeoutMs}ms`));
       }, timeoutMs);
       
@@ -550,7 +573,7 @@ export class EvmWsState {
       // topics[0] = Transfer signature, topics[2] = to (recipient, indexed)
       const recipientPadded = '0x' + recipient.slice(2).toLowerCase().padStart(64, '0');
       
-      log.debug({ token, recipient }, "evm_subscribing_transfer");
+      log.info({ token, recipient, minAmount: minAmount.toString(), waiterKey }, "evm_transfer_waiter_registered");
       
       this.ws!.send(JSON.stringify({
         jsonrpc: "2.0",

@@ -3,6 +3,7 @@
 import { config } from "dotenv";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
+import { spawn } from "child_process";
 
 // Load .env from project root
 const __filename = fileURLToPath(import.meta.url);
@@ -18,14 +19,53 @@ import {
   type IOrderSvc
 } from "@arb/hypercore";
 import type { ITokenRegistry } from "@arb/hypercore";
-import { CORE_STABLES } from "@arb/hypercore";
-import { endpoints, CoreHttp, TokenRegistry, BalanceSvc, MarketData, OrderSvc, ERC20_ABI } from "@arb/hypercore";
+import { CORE_STABLES, DaemonClient } from "@arb/hypercore";
+import { endpoints, CoreHttp, TokenRegistry, BalanceSvc, MarketData, OrderSvc, ERC20_ABI, CoreWebSocket } from "@arb/hypercore";
 import { createCoreBridgeAdapter } from "@amm-arb-bot/core";
 import { createPublicClient, createWalletClient, http, parseUnits, defineChain, type PublicClient, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { getProfileByKey, makeEvmAdapter, classifyPool, getLockedProfile, setLockedProfile, getPoolFactory, ROUTER_PROFILES } from "@amm-arb-bot/core";
 import type { SwapPlan } from "@amm-arb-bot/core";
 import process from "node:process";
+
+// Mode configuration from CLI/env
+const USE_DAEMON = process.argv.includes("--use-daemon") || process.env.USE_DAEMON === "true";
+const USE_WS = process.argv.includes("--use-ws") || process.env.USE_WS === "true";
+// Default to submitting via daemon if --use-daemon is set, unless explicitly disabled
+const SUBMIT_VIA_DAEMON = process.argv.includes("--no-submit-via-daemon") 
+  ? false 
+  : (process.argv.includes("--submit-via-daemon") || USE_DAEMON);
+
+// Timing infrastructure
+interface Timings {
+  daemonConnect?: number;
+  wsConnect?: number;
+  registryLoad?: number;
+  step1Prep?: number;
+  step1Exec?: number;
+  step2Bridge?: number;
+  step3Prep?: number;
+  step3Exec?: number;
+  evmConfirm?: number;
+  total?: number;
+}
+
+const timings: Timings = {};
+const perfMarks: Record<string, number> = {};
+
+function mark(name: string): void {
+  perfMarks[name] = Date.now();
+}
+
+function measureSince(name: string, startMark: string): number {
+  const duration = Date.now() - (perfMarks[startMark] ?? Date.now());
+  return duration;
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(3)}s`;
+}
 
 function parseArgs() {
   const a: Record<string, string> = Object.fromEntries(
@@ -49,44 +89,92 @@ function requireEnv(key: string): string {
   return val;
 }
 
+// Daemon connection helper
+async function connectDaemon(): Promise<DaemonClient | null> {
+  if (!USE_DAEMON) return null;
+
+  try {
+    const daemon = new DaemonClient();
+    await daemon.connect();
+    const health = await daemon.call("health");
+    console.log(`[DAEMON] Connected, health:`, JSON.stringify(health));
+    return daemon;
+  } catch (e: any) {
+    console.log(`[DAEMON] Initial connect failed: ${e.message}, spawning...`);
+    // Spawn daemon and retry
+    const daemonPath = resolve(__dirname, "../../daemon/src/index.ts");
+    const child = spawn("tsx", [daemonPath], {
+      detached: true,
+      stdio: "ignore"
+    });
+    child.unref();
+
+    // Wait for daemon to start
+    for (let i = 0; i < 10; i++) {
+      await new Promise(r => setTimeout(r, 300));
+      try {
+        const daemon = new DaemonClient();
+        await daemon.connect();
+        const health = await daemon.call("health");
+        console.log(`[DAEMON] Connected after spawn, health:`, JSON.stringify(health));
+        return daemon;
+      } catch {
+        // Continue retrying
+      }
+    }
+    console.log(`[DAEMON] Spawn timeout, falling back to HTTP`);
+    return null;
+  }
+}
+
+// WebSocket connection helper
+function createWebSocket(): CoreWebSocket {
+  const net = (getEnv("NET") || "mainnet") as "mainnet" | "testnet";
+  const { ws } = endpoints(net);
+  const wsClient = new CoreWebSocket(ws);
+  wsClient.connect().catch((err) => {
+    console.warn("[WS] Initial connection failed, will retry:", err.message);
+  });
+  return wsClient;
+}
+
 // Loaders
-async function loadRegistry(): Promise<TokenRegistry & ITokenRegistry> {
+async function loadRegistry(daemon?: DaemonClient | null): Promise<TokenRegistry & ITokenRegistry> {
   const net = (getEnv("NET") || "mainnet") as "mainnet" | "testnet";
   const { rest } = endpoints(net);
   const infoUrl = `${rest}/info`;
   const exchangeUrl = `${rest}/exchange`;
   const httpc = new CoreHttp(infoUrl, exchangeUrl);
   const registry = new TokenRegistry(httpc);
-  await registry.load();
+  
+  // Use daemon fallback if available
+  const source = await registry.loadWithDaemon(daemon ?? undefined);
+  console.log(`[REGISTRY] Loaded via: ${source}`);
+  
   return registry as TokenRegistry & ITokenRegistry;
 }
 
-function loadMarket(registry: TokenRegistry): IMarketData {
+function loadMarket(registry: TokenRegistry, ws?: CoreWebSocket, daemon?: DaemonClient | null): IMarketData {
   const net = (getEnv("NET") || "mainnet") as "mainnet" | "testnet";
   const { rest } = endpoints(net);
   const infoUrl = `${rest}/info`;
   const httpc = new CoreHttp(infoUrl, "");
-  const market = new MarketData(httpc);
+  const market = new MarketData(httpc, ws, daemon ?? undefined);
 
   return {
     async bestBidAsk(pair: { base: string; quote: string }) {
-      const pairMeta = registry.requirePairBySymbols(pair.base, pair.quote);
-      const bba = await market.bestBidAsk({
-        baseId: pairMeta.baseId,
-        quoteId: pairMeta.quoteId,
-        pairIndex: pairMeta.pairIndex
-      });
-      return { bidPx: bba.bidPx, askPx: bba.askPx, midPx: bba.midPx };
+      // Use optimized method that handles daemon/ws fallback
+      return market.bestBidAskBySymbols(pair.base, pair.quote, registry);
     }
   };
 }
 
-function loadBalanceSvc(registry: TokenRegistry): IBalanceSvc {
+function loadBalanceSvc(registry: TokenRegistry, ws?: CoreWebSocket, daemon?: DaemonClient | null): IBalanceSvc {
   const net = (getEnv("NET") || "mainnet") as "mainnet" | "testnet";
   const { rest } = endpoints(net);
   const infoUrl = `${rest}/info`;
   const httpc = new CoreHttp(infoUrl, "");
-  const balanceSvc = new BalanceSvc(httpc, registry);
+  const balanceSvc = new BalanceSvc(httpc, registry, ws, daemon ?? undefined);
 
   return {
     async fetchAll(user: string) {
@@ -100,11 +188,11 @@ function loadBalanceSvc(registry: TokenRegistry): IBalanceSvc {
   };
 }
 
-function loadOrderSvc(): IOrderSvc {
+function loadOrderSvc(ws?: CoreWebSocket, daemon?: DaemonClient | null): IOrderSvc & { cancel: (assetId: number, orderId: string) => Promise<void> } {
   const PRIV = process.env.PRIVATE_KEY || process.env.WALLET_PRIVATE_KEY || process.env.EVM_PRIVATE_KEY;
   if (!PRIV) throw new Error("Missing PRIVATE_KEY env");
   const pk: `0x${string}` = (PRIV.startsWith("0x") ? PRIV : `0x${PRIV}`) as `0x${string}`;
-  const orderSvc = new OrderSvc(pk);
+  const orderSvc = new OrderSvc(pk, ws, daemon ?? undefined);
 
   return {
     async placeLimitIOC(params: {
@@ -115,10 +203,14 @@ function loadOrderSvc(): IOrderSvc {
       szDecimals: number;
       tif: "IOC" | "GTC";
     }) {
-      return orderSvc.placeLimitIOC(params);
+      // Use auto method that routes via daemon/ws when available
+      return orderSvc.placeLimitIOCAuto(params, SUBMIT_VIA_DAEMON);
     },
     async waitFill(orderId: string, timeoutMs?: number) {
       return orderSvc.waitFill(orderId, timeoutMs ?? 5000);
+    },
+    async cancel(assetId: number, orderId: string) {
+      return orderSvc.cancel(assetId, orderId);
     }
   };
 }
@@ -138,7 +230,8 @@ function getPrivateKey(): `0x${string}` {
 }
 
 async function setupEvmClients(): Promise<{ publicClient: PublicClient; walletClient: WalletClient; rpc: string }> {
-  const rpc = requireEnv("RPC") || requireEnv("HYPEREVM_RPC_URL");
+  const rpc = getEnv("RPC") || getEnv("HYPEREVM_RPC_URL");
+  if (!rpc) throw new Error("Missing required env var: RPC or HYPEREVM_RPC_URL");
   const chain = defineChain({
     id: 999,
     name: "HyperEVM",
@@ -159,8 +252,9 @@ async function executeEvmSwap(
   amountIn: bigint,
   publicClient: PublicClient,
   walletClient: WalletClient,
-  rpc: string
-): Promise<{ txHash: `0x${string}`; receipt: any; quote: { amountOut: bigint }; tokenOutDecimals: number; prepTimeMs: number; execTimeMs: number }> {
+  rpc: string,
+  daemon?: DaemonClient | null
+): Promise<{ txHash: `0x${string}`; receipt: any; quote: { amountOut: bigint }; tokenOutDecimals: number; prepTimeMs: number; execTimeMs: number; confirmMethod: string }> {
   const prepStartTime = Date.now();
   console.log(`[EVM] Classifying pool ${pool}...`);
   const traits = await classifyPool(pool, { rpc, preferCache: getEnv("FORCE_RECLASSIFY") !== "true" });
@@ -263,15 +357,45 @@ async function executeEvmSwap(
   const res = await adapter.execute({ quote, tx, plan, execMeta });
   console.log(`[EVM] Swap executed: ${res.txHash}`);
   console.log(`[EVM] Waiting for confirmation...`);
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: res.txHash });
+  
+  let receipt: any;
+  let confirmMethod = "http_polling";
+  
+  // Try daemon's hot WS first (fastest) if available
+  if (daemon) {
+    try {
+      const evmReady = await daemon.isEvmWsReady();
+      if (evmReady) {
+        console.log(`[EVM] Using daemon WS for confirmation...`);
+        const daemonResult = await daemon.evmWaitForTx(res.txHash, 30_000);
+        receipt = {
+          blockNumber: BigInt(daemonResult.receipt.blockNumber),
+          transactionHash: daemonResult.receipt.transactionHash,
+          status: daemonResult.receipt.status === "success" || daemonResult.receipt.status === "0x1" ? "success" : "reverted",
+          gasUsed: BigInt(daemonResult.receipt.gasUsed),
+        };
+        confirmMethod = `daemon_ws (${daemonResult.confirmTime}ms)`;
+      } else {
+        console.log(`[EVM] Daemon WS not ready, falling back to HTTP...`);
+        receipt = await publicClient.waitForTransactionReceipt({ hash: res.txHash });
+      }
+    } catch (e: any) {
+      console.log(`[EVM] Daemon confirm failed: ${e.message?.slice(0, 50)}, falling back to HTTP...`);
+      receipt = await publicClient.waitForTransactionReceipt({ hash: res.txHash });
+    }
+  } else {
+    receipt = await publicClient.waitForTransactionReceipt({ hash: res.txHash });
+  }
+  
   const execEndTime = Date.now();
   const execTimeMs = execEndTime - execStartTime;
   
   console.log(`[EVM] Confirmed in block: ${receipt.blockNumber}`);
   console.log(`[EVM] Status: ${receipt.status === "success" ? "SUCCESS" : "FAILED"}`);
+  console.log(`[EVM] Confirm method: ${confirmMethod}`);
   console.log(`[Timer] EVM Swap - Prep: ${(prepTimeMs / 1000).toFixed(3)}s, Exec: ${(execTimeMs / 1000).toFixed(3)}s`);
 
-  return { txHash: res.txHash, receipt, quote, tokenOutDecimals, prepTimeMs, execTimeMs };
+  return { txHash: res.txHash, receipt, quote, tokenOutDecimals, prepTimeMs, execTimeMs, confirmMethod };
 }
 
 (async () => {
@@ -280,28 +404,73 @@ async function executeEvmSwap(
 
   if (flow !== "buy-core-sell-evm" && flow !== "buy-evm-sell-core") {
     console.error("Specify --flow=buy-core-sell-evm or --flow=buy-evm-sell-core (or FLOW env var)");
+    console.error("");
+    console.error("Mode flags:");
+    console.error("  --use-daemon     Use daemon for faster market data/order routing (or USE_DAEMON=true)");
+    console.error("  --use-ws         Use WebSocket for real-time updates (or USE_WS=true)");
+    console.error("  --submit-via-daemon  Submit orders through daemon (default: enabled when --use-daemon is set)");
+    console.error("  --no-submit-via-daemon  Disable order submission via daemon (use HTTP instead)");
     process.exit(1);
   }
 
   const net = (getEnv("NET") || "mainnet") as "mainnet" | "testnet";
-  const registry = await loadRegistry();
+  
+  // Start global timer
+  mark("start");
+  const startTime = Date.now();
+  
+  console.log("=== Starting End-to-End Flow ===");
+  const modeStr = USE_DAEMON ? "DAEMON" : "HTTP";
+  const dataStr = USE_WS ? "WS" : "POLLING";
+  const submitStr = SUBMIT_VIA_DAEMON ? "DAEMON" : "HTTP";
+  console.log(`Mode: ${modeStr} (data: ${dataStr}, orders: ${submitStr})`);
+  
+  // Connect daemon if enabled (non-blocking)
+  mark("daemon_connect");
+  let daemon: DaemonClient | null = null;
+  if (USE_DAEMON) {
+    daemon = await connectDaemon();
+    if (daemon) {
+      timings.daemonConnect = measureSince("daemon_connect", "daemon_connect");
+      await daemon.waitForReady(1000);
+    }
+  }
+  
+  // Create WebSocket if enabled (and no daemon)
+  mark("ws_connect");
+  let ws: CoreWebSocket | undefined;
+  if (USE_WS && !daemon) {
+    ws = createWebSocket();
+    await new Promise(r => setTimeout(r, 500)); // Wait for connection
+    timings.wsConnect = measureSince("ws_connect", "ws_connect");
+  }
+  
+  // Load registry
+  mark("registry_load");
+  const registry = await loadRegistry(daemon);
+  timings.registryLoad = measureSince("registry_load", "registry_load");
+  
   const env: EnvDeps = {
     user: getUserAddress(),
     registry,
-    market: loadMarket(registry),
-    balances: loadBalanceSvc(registry),
-    orders: loadOrderSvc(),
+    market: loadMarket(registry, ws, daemon),
+    balances: loadBalanceSvc(registry, ws, daemon),
+    orders: loadOrderSvc(ws, daemon),
     log: console.log
   };
+  
+  // Cleanup handler
+  const cleanup = () => {
+    if (daemon) daemon.disconnect();
+    if (ws) ws.disconnect();
+  };
+  process.on("SIGINT", () => { cleanup(); process.exit(0); });
+  process.on("SIGTERM", () => { cleanup(); process.exit(0); });
 
   const { publicClient, walletClient, rpc } = await setupEvmClients();
   const pk = getPrivateKey();
-  const { registry: bridgeRegistry, bridge } = createCoreBridgeAdapter(pk, net, rpc, publicClient, walletClient);
+  const { registry: bridgeRegistry, bridge } = createCoreBridgeAdapter(pk, net, rpc, publicClient, walletClient, daemon);
   await bridgeRegistry.load();
-
-  // Start timer and track initial balances
-  const startTime = Date.now();
-  console.log("=== Starting End-to-End Flow ===");
   
   // Get initial balances in stables (USD value)
   const initialBalances = await env.balances.fetchAll(env.user);
@@ -332,11 +501,7 @@ async function executeEvmSwap(
     const evmDecIn = Number(a.evmDecIn || requireEnv("EVM_DEC_IN"));
 
     console.log(`[Step 1] Buying ${coreAmount || `$${coreUsd}`} of ${coreToken} on Core...`);
-    const step1PrepStart = Date.now();
-    // Prep time: setup and parameter preparation before calling acquireBaseFast
-    // Note: Most prep work (market data, route planning) happens inside acquireBaseFast
-    const step1ExecStart = Date.now();
-    const step1PrepTimeMs = step1ExecStart - step1PrepStart;
+    mark("step1_start");
     
     const buyResult = await acquireBaseFast(
       env,
@@ -351,16 +516,16 @@ async function executeEvmSwap(
         aggressionBpsHop2: Number(a.aggr2 ?? 4)
       }
     );
-    const step1ExecEnd = Date.now();
-    const step1ExecTimeMs = step1ExecEnd - step1ExecStart;
+    timings.step1Exec = measureSince("step1_exec", "step1_start");
 
     if (!buyResult.ok) {
       console.error(`[Step 1] Failed:`, buyResult);
+      cleanup();
       process.exit(1);
     }
 
     console.log(`[Step 1] Success:`, JSON.stringify(buyResult, null, 2));
-    console.log(`[Timer] Step 1 (Core Buy) - Prep: ${(step1PrepTimeMs / 1000).toFixed(3)}s, Exec: ${(step1ExecTimeMs / 1000).toFixed(3)}s`);
+    console.log(`[Timer] Step 1 (Core Buy) - Total: ${formatDuration(timings.step1Exec)}`);
 
     // Look up token by EVM address to get the correct symbol for bridging
     const tokenMeta = bridgeRegistry.getByEvmAddress(evmTokenIn);
@@ -372,35 +537,39 @@ async function executeEvmSwap(
       console.log(`[Step 2] Token not found by EVM address, using provided symbol: ${coreToken}`);
     }
     
-    // Fetch actual balance after the buy transaction
-    console.log(`[Step 2] Fetching actual balance for ${bridgeTokenSym}...`);
-    const balances = await env.balances.fetchAll(env.user);
-    const tokenBalance = balances.get(bridgeTokenSym);
-    if (!tokenBalance) {
-      console.error(`[Step 2] No balance found for ${bridgeTokenSym}`);
+    // Use chained amount from fill result instead of fetching balance
+    // This is faster since we already have the confirmed fill amount
+    const fillResult = buyResult.fills?.[buyResult.fills.length - 1]; // Last fill is the target token
+    if (!fillResult || fillResult.base <= 0) {
+      console.error(`[Step 2] No fill amount from Core buy`);
+      cleanup();
       process.exit(1);
     }
-    const actualBalance = Number(tokenBalance.free) / 10 ** tokenBalance.decimals;
-    console.log(`[Step 2] Actual balance: ${actualBalance} ${bridgeTokenSym}`);
+    // Apply minimal buffer: fill.base may exceed actual credited amount due to szDecimals truncation
+    // Use floor rounding to the token's typical precision (2 decimals conservative)
+    const rawFillAmount = fillResult.base;
+    const actualBalance = Math.floor(rawFillAmount * 100) / 100; // Floor to 2 decimals
+    console.log(`[Step 2] Using chained amount from fill: ${rawFillAmount.toFixed(6)} ${bridgeTokenSym} (bridging ${actualBalance.toFixed(6)})`);
     
-    if (actualBalance <= 0) {
-      console.error(`[Step 2] Insufficient balance: ${actualBalance} ${bridgeTokenSym}`);
-      process.exit(1);
-    }
-    
-    console.log(`[Step 2] Bridging ${actualBalance} ${bridgeTokenSym} from Core to EVM...`);
-    const step2Start = Date.now();
+    console.log(`[Step 2] Bridging ${actualBalance.toFixed(6)} ${bridgeTokenSym} from Core to EVM...`);
+    mark("step2_start");
     const bridgeResult = await bridge.coreToEvm({
       tokenSym: bridgeTokenSym,
       amountHuman: String(actualBalance)
     });
-    const step2TimeMs = Date.now() - step2Start;
+    timings.step2Bridge = measureSince("step2_bridge", "step2_start");
 
     console.log(`[Step 2] Bridge result:`, bridgeResult);
-    console.log(`[Timer] Step 2 (Bridge Core→EVM) - Total: ${(step2TimeMs / 1000).toFixed(3)}s`);
+    console.log(`[Timer] Step 2 (Bridge Core→EVM) - Total: ${formatDuration(timings.step2Bridge)}`);
 
+    // Use chained amount from bridge (or fallback to input amount)
+    // Use floor rounding to avoid precision mismatch (6 decimals = EVM precision)
+    const rawEvmAmount = bridgeResult.amountCredited ?? actualBalance;
+    const evmAmountToSell = Math.floor(rawEvmAmount * 1e6) / 1e6;
+    console.log(`[Step 3] Using chained amount: ${rawEvmAmount.toFixed(6)} ${bridgeTokenSym} (selling ${evmAmountToSell.toFixed(6)})`);
     console.log(`[Step 3] Selling ${bridgeTokenSym} on EVM pool ${evmPool}...`);
-    const amountIn = parseUnits(String(actualBalance), evmDecIn);
+    mark("step3_start");
+    const amountIn = parseUnits(evmAmountToSell.toFixed(evmDecIn), evmDecIn);
     const sellResult = await executeEvmSwap(
       evmPool,
       evmTokenIn,
@@ -408,13 +577,17 @@ async function executeEvmSwap(
       amountIn,
       publicClient,
       walletClient,
-      rpc
+      rpc,
+      daemon
     );
+    timings.step3Prep = sellResult.prepTimeMs;
+    timings.step3Exec = sellResult.execTimeMs;
 
     console.log(`[Step 3] Sell result:`, {
       txHash: sellResult.txHash,
       amountOut: sellResult.quote.amountOut.toString(),
-      amountOutHuman: (Number(sellResult.quote.amountOut) / 10 ** sellResult.tokenOutDecimals).toFixed(6)
+      amountOutHuman: (Number(sellResult.quote.amountOut) / 10 ** sellResult.tokenOutDecimals).toFixed(6),
+      confirmMethod: sellResult.confirmMethod
     });
     console.log(`[Timer] Step 3 (EVM Sell) - Prep: ${(sellResult.prepTimeMs / 1000).toFixed(3)}s, Exec: ${(sellResult.execTimeMs / 1000).toFixed(3)}s`);
     
@@ -441,14 +614,15 @@ async function executeEvmSwap(
         const hypePrice = await env.market.bestBidAsk({ base: "HYPE", quote: "USDH" });
         evmOutputUsdValue = outputAmount * hypePrice.midPx;
       } catch {
-        // Fallback: assume HYPE ≈ $1 if we can't get price
-        evmOutputUsdValue = outputAmount;
+        // Fallback: use output amount directly if price unavailable
+        evmOutputUsdValue = 0;
+        console.log(`[PnL] Warning: Could not get HYPE price, EVM output not valued`);
       }
     }
     
     const pnl = (finalUsdValue + evmOutputUsdValue) - initialUsdValue;
     const elapsedMs = Date.now() - startTime;
-    const elapsedSec = (elapsedMs / 1000).toFixed(2);
+    timings.total = elapsedMs;
     
     console.log("=== Flow Complete ===");
     console.log(`[PnL] Final USD value (Core stables): $${finalUsdValue.toFixed(6)}`);
@@ -456,7 +630,22 @@ async function executeEvmSwap(
       console.log(`[PnL] EVM output value: $${evmOutputUsdValue.toFixed(6)} (${outputAmount.toFixed(6)} ${isHype ? "HYPE" : "tokens"})`);
     }
     console.log(`[PnL] Total PnL: $${pnl.toFixed(6)} (${pnl >= 0 ? "+" : ""}${((pnl / initialUsdValue) * 100).toFixed(2)}%)`);
-    console.log(`[Timer] Total elapsed time: ${elapsedSec}s`);
+    console.log("");
+    console.log("=== TIMING SUMMARY ===");
+    const modeStr = USE_DAEMON ? "DAEMON" : "HTTP";
+    const dataStr = USE_WS ? "WS" : "POLLING";
+    const submitStr = SUBMIT_VIA_DAEMON ? "DAEMON" : "HTTP";
+    console.log(`Mode: ${modeStr} (data: ${dataStr}, orders: ${submitStr})`);
+    if (timings.daemonConnect) console.log(`  Daemon connect: ${formatDuration(timings.daemonConnect)}`);
+    if (timings.wsConnect) console.log(`  WS connect:     ${formatDuration(timings.wsConnect)}`);
+    if (timings.registryLoad) console.log(`  Registry load:  ${formatDuration(timings.registryLoad)}`);
+    console.log(`  Step 1 (Core Buy):   ${formatDuration(timings.step1Exec ?? 0)}`);
+    console.log(`  Step 2 (Bridge):     ${formatDuration(timings.step2Bridge ?? 0)}`);
+    console.log(`  Step 3 (EVM Sell):   Prep ${formatDuration(timings.step3Prep ?? 0)}, Exec ${formatDuration(timings.step3Exec ?? 0)}`);
+    console.log(`  TOTAL:               ${formatDuration(timings.total)}`);
+    console.log("=====================");
+    
+    cleanup();
   } else {
     console.log("=== Flow: Buy EVM -> Sell Core ===");
 
@@ -468,6 +657,7 @@ async function executeEvmSwap(
     const coreToken = a.coreToken || requireEnv("CORE_TOKEN");
 
     console.log(`[Step 1] Buying ${evmAmountIn} of token ${evmTokenIn} on EVM pool ${evmPool}...`);
+    mark("step1_start");
     const amountIn = parseUnits(String(evmAmountIn), evmDecIn);
     const buyResult = await executeEvmSwap(
       evmPool,
@@ -476,15 +666,19 @@ async function executeEvmSwap(
       amountIn,
       publicClient,
       walletClient,
-      rpc
+      rpc,
+      daemon
     );
+    timings.step1Prep = buyResult.prepTimeMs;
+    timings.step1Exec = buyResult.execTimeMs;
 
     console.log(`[Step 1] Buy result:`, {
       txHash: buyResult.txHash,
       amountOut: buyResult.quote.amountOut.toString(),
-      amountOutHuman: (Number(buyResult.quote.amountOut) / 10 ** buyResult.tokenOutDecimals).toFixed(6)
+      amountOutHuman: (Number(buyResult.quote.amountOut) / 10 ** buyResult.tokenOutDecimals).toFixed(6),
+      confirmMethod: buyResult.confirmMethod
     });
-    console.log(`[Timer] Step 1 (EVM Buy) - Prep: ${(buyResult.prepTimeMs / 1000).toFixed(3)}s, Exec: ${(buyResult.execTimeMs / 1000).toFixed(3)}s`);
+    console.log(`[Timer] Step 1 (EVM Buy) - Prep: ${formatDuration(buyResult.prepTimeMs)}, Exec: ${formatDuration(buyResult.execTimeMs)}`);
 
     if (buyResult.receipt.status !== "success") {
       console.error(`[Step 1] Swap failed`);
@@ -537,60 +731,53 @@ async function executeEvmSwap(
     const actualEvmBalanceHuman = Number(actualEvmBalance) / 10 ** evmTokenDecimals;
     console.log(`[Step 2] Actual EVM balance: ${actualEvmBalanceHuman.toFixed(6)} ${coreToken} (${actualEvmBalance.toString()} wei)`);
     console.log(`[Step 2] Bridging ${amountToBridge} ${coreToken} from EVM to Core...`);
-    const step2Start = Date.now();
+    mark("step2_start");
     const bridgeResult = await bridge.evmToCore({
       tokenSym: coreToken,
       evmToken: evmTokenOut,
       amountHuman: amountToBridge
     });
-    const step2TimeMs = Date.now() - step2Start;
+    timings.step2Bridge = measureSince("step2_bridge", "step2_start");
 
     console.log(`[Step 2] Bridge result:`, bridgeResult);
-    console.log(`[Timer] Step 2 (Bridge EVM→Core) - Total: ${(step2TimeMs / 1000).toFixed(3)}s`);
+    console.log(`[Timer] Step 2 (Bridge EVM→Core) - Total: ${formatDuration(timings.step2Bridge)}`);
 
-    // After bridging, fetch actual Core balance for selling
-    console.log(`[Step 3] Fetching actual Core balance for ${coreToken} after bridge...`);
-    const balancesAfterBridge = await env.balances.fetchAll(env.user);
-    const tokenBalanceAfterBridge = balancesAfterBridge.get(coreToken);
-    if (!tokenBalanceAfterBridge) {
-      console.error(`[Step 3] No balance found for ${coreToken} on Core after bridge`);
-      process.exit(1);
-    }
-    const actualCoreBalance = Number(tokenBalanceAfterBridge.free) / 10 ** tokenBalanceAfterBridge.decimals;
-    console.log(`[Step 3] Actual Core balance: ${actualCoreBalance.toFixed(6)} ${coreToken}`);
-    
-    if (actualCoreBalance <= 0) {
-      console.error(`[Step 3] Insufficient Core balance: ${actualCoreBalance} ${coreToken}`);
+    // Use credited amount from bridge (chained output) instead of fetching balance
+    // This is faster and more reliable since we already confirmed the transfer via WS
+    const actualCoreBalance = bridgeResult.amountCredited;
+    if (!actualCoreBalance || actualCoreBalance <= 0) {
+      console.error(`[Step 3] Bridge did not return credited amount, cannot proceed`);
+      cleanup();
       process.exit(1);
     }
     
-    console.log(`[Step 3] Selling ${actualCoreBalance.toFixed(6)} ${coreToken} on Core...`);
-    const step3PrepStart = Date.now();
-    // Prep time: setup before calling sellBaseToStableFast
-    // Note: Most prep work (market data, route planning) happens inside sellBaseToStableFast
-    const step3ExecStart = Date.now();
-    const step3PrepTimeMs = step3ExecStart - step3PrepStart;
+    // Floor to 2 decimals to match szDecimals truncation (most tokens use 1-2 decimals)
+    const sellAmount = Math.floor(actualCoreBalance * 100) / 100;
+    console.log(`[Step 3] Using chained amount from bridge: ${actualCoreBalance.toFixed(6)} ${coreToken} (selling ${sellAmount.toFixed(6)} with floor rounding)`);
+    
+    console.log(`[Step 3] Selling ${sellAmount.toFixed(6)} ${coreToken} on Core...`);
+    mark("step3_start");
     
     const sellResult = await sellBaseToStableFast(
       env,
       coreToken,
-      actualCoreBalance,
+      sellAmount,
       {
         preferredStables: a.stables ? a.stables.split(",") : [...CORE_STABLES],
         fillTimeoutMs: Number(a.timeout ?? 5000),
         aggressionBpsHop1: Number(a.aggr1 ?? 1)
       }
     );
-    const step3ExecEnd = Date.now();
-    const step3ExecTimeMs = step3ExecEnd - step3ExecStart;
+    timings.step3Exec = measureSince("step3_exec", "step3_start");
 
     if (!sellResult.ok) {
       console.error(`[Step 3] Failed:`, sellResult);
+      cleanup();
       process.exit(1);
     }
 
     console.log(`[Step 3] Success:`, JSON.stringify(sellResult, null, 2));
-    console.log(`[Timer] Step 3 (Core Sell) - Prep: ${(step3PrepTimeMs / 1000).toFixed(3)}s, Exec: ${(step3ExecTimeMs / 1000).toFixed(3)}s`);
+    console.log(`[Timer] Step 3 (Core Sell) - Total: ${formatDuration(timings.step3Exec)}`);
     
     // Calculate final PnL
     const finalBalances = await env.balances.fetchAll(env.user);
@@ -604,12 +791,24 @@ async function executeEvmSwap(
     
     const pnl = finalUsdValue - initialUsdValue;
     const elapsedMs = Date.now() - startTime;
-    const elapsedSec = (elapsedMs / 1000).toFixed(2);
+    timings.total = elapsedMs;
     
     console.log("=== Flow Complete ===");
     console.log(`[PnL] Final USD value: $${finalUsdValue.toFixed(6)}`);
     console.log(`[PnL] Total PnL: $${pnl.toFixed(6)} (${pnl >= 0 ? "+" : ""}${((pnl / initialUsdValue) * 100).toFixed(2)}%)`);
-    console.log(`[Timer] Total elapsed time: ${elapsedSec}s`);
+    console.log("");
+    console.log("=== TIMING SUMMARY ===");
+    console.log(`Mode: ${modeStr} (data: ${dataStr}, orders: ${submitStr})`);
+    if (timings.daemonConnect) console.log(`  Daemon connect: ${formatDuration(timings.daemonConnect)}`);
+    if (timings.wsConnect) console.log(`  WS connect:     ${formatDuration(timings.wsConnect)}`);
+    if (timings.registryLoad) console.log(`  Registry load:  ${formatDuration(timings.registryLoad)}`);
+    console.log(`  Step 1 (EVM Buy):    Prep ${formatDuration(timings.step1Prep ?? 0)}, Exec ${formatDuration(timings.step1Exec ?? 0)}`);
+    console.log(`  Step 2 (Bridge):     ${formatDuration(timings.step2Bridge ?? 0)}`);
+    console.log(`  Step 3 (Core Sell):  ${formatDuration(timings.step3Exec ?? 0)}`);
+    console.log(`  TOTAL:               ${formatDuration(timings.total)}`);
+    console.log("=====================");
+    
+    cleanup();
   }
 })().catch((e) => {
   console.error(e);

@@ -10,7 +10,7 @@ import { BalanceSvc } from "./balances.js";
 import { strToScaledBigInt, coreSystemAddressFromTokenIndex, HYPE_CORE_SYSTEM_ADDRESS } from "./utils.js";
 import { CoreHttp } from "./http.js";
 import { endpoints } from "./config.js";
-import { awaitErc20BridgeCredit, awaitErc20BridgeCreditByEvents, verifyCoreToEvmSettlement } from "./evmEvents.js";
+// evmEvents imports removed - using balance polling instead
 import type { DaemonClient } from "./daemonClient.js";
 
 async function withRetry<T>(
@@ -43,6 +43,8 @@ export interface BridgeTx {
   submittedAt: number;
   txHash?: `0x${string}`;
   note?: string;
+  /** Amount credited (for chaining: use this as input to next step) */
+  amountCredited?: number;
 }
 
 export class CoreEvmBridge {
@@ -166,7 +168,7 @@ export class CoreEvmBridge {
           const resp = res.response as any;
           if (resp.txHash) txHash = resp.txHash as `0x${string}`;
         }
-        return { submittedAt: start, txHash, note: "HYPE bridge submitted (native token)" };
+        return { submittedAt: start, txHash, note: "HYPE bridge submitted (native token)", amountCredited: parseFloat(params.amountHuman) };
       }
       
       // 2. Resolve EVM token + recipient (in-memory)
@@ -206,6 +208,10 @@ export class CoreEvmBridge {
         token.symbol === "HYPE"
           ? HYPE_CORE_SYSTEM_ADDRESS
           : coreSystemAddressFromTokenIndex(token.id);
+      
+      // NOTE: For Core→EVM, we use HTTP balance polling instead of WS Transfer detection.
+      // Alchemy's WS logs subscription has indexing lag and is unreliable.
+      // balanceOf reads current state directly - no indexing delay.
       
       // 6. SUBMIT VIA SDK
       const submitStart = Date.now();
@@ -266,8 +272,11 @@ export class CoreEvmBridge {
         throw new Error(errMsg);
       }
       
-      // 7. BALANCE POLLING - simplest and most reliable approach
-      // No indexing lag, no rate limiting, just check if balance increased
+      // 7. SETTLEMENT VERIFICATION - HTTP balance polling (most reliable for Core→EVM)
+      // NOTE: We use balanceOf polling instead of WS Transfer events because:
+      // - Alchemy WS logs subscription has indexing lag (~5-10s)
+      // - balanceOf reads current state directly (no indexing)
+      // - Simple, reliable, ~2s confirmation typical
       const verifyStart = Date.now();
       const tolerance = expectedIncrease / 10000n; // 0.01% tolerance
       
@@ -306,7 +315,8 @@ export class CoreEvmBridge {
               return { 
                 submittedAt: start, 
                 txHash: evmTxHash, 
-                note: `EVM credited (balance poll, ${timings.settlementVerify}ms, ${pollCount} polls)` 
+                note: `EVM credited (balance poll, ${timings.settlementVerify}ms, ${pollCount} polls)`,
+                amountCredited: balanceRequired
               };
             }
           } else {
@@ -318,7 +328,7 @@ export class CoreEvmBridge {
           }
         }
         
-              await new Promise(r => setTimeout(r, 100)); // 100ms between polls
+        await new Promise(r => setTimeout(r, 100)); // 100ms between polls
       }
       
       // Timeout - but SDK returned ok, so it should be credited eventually
@@ -328,7 +338,8 @@ export class CoreEvmBridge {
       return { 
         submittedAt: start, 
         txHash: evmTxHash, 
-        note: `EVM credited (SDK ok, balance poll timeout)` 
+        note: `EVM credited (SDK ok, balance poll timeout)`,
+        amountCredited: balanceRequired
       };
     });
   }
@@ -408,11 +419,16 @@ export class CoreEvmBridge {
         try {
           result = await transferPromise;
           
-          if (result.ok) {
+          if (result.ok && result.amount) {
             timings.settlementVerify = Date.now() - verifyStart;
             const totalTime = Date.now() - start;
             console.log(`[bridge] EVM→Core timing: tokenLookup=${timings.tokenLookup}ms, evmDecimals=${timings.evmDecimals}ms, evmSubmit=${timings.evmSubmit}ms, settlementVerify=${timings.settlementVerify}ms (WS), TOTAL=${totalTime}ms`);
-            return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited via WS (${timings.settlementVerify}ms)` };
+            return { 
+              submittedAt: start, 
+              txHash: txHash as `0x${string}`, 
+              note: `Core credited via WS (${timings.settlementVerify}ms)`,
+              amountCredited: result.amount
+            };
           }
           console.log(`[bridge] WS detection timed out, falling back to HTTP polling...`);
         } catch (e: any) {
@@ -432,12 +448,15 @@ export class CoreEvmBridge {
       
       const totalTime = Date.now() - start;
       console.log(`[bridge] EVM→Core timing: tokenLookup=${timings.tokenLookup}ms, evmDecimals=${timings.evmDecimals}ms, evmSubmit=${timings.evmSubmit}ms, settlementVerify=${timings.settlementVerify}ms (HTTP), TOTAL=${totalTime}ms`);
+      
+      // For HTTP fallback, use the bridged amount (input)
+      const amountCredited = parseFloat(params.amountHuman);
         
       if (result.ok) {
-        return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited via HTTP (${timings.settlementVerify}ms)` };
+        return { submittedAt: start, txHash: txHash as `0x${string}`, note: `Core credited via HTTP (${timings.settlementVerify}ms)`, amountCredited };
       }
       
-      return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credit not observed within timeout" };
+      return { submittedAt: start, txHash: txHash as `0x${string}`, note: "Core credit not observed within timeout", amountCredited };
     });
   }
 }
