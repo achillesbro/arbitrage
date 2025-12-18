@@ -1,0 +1,458 @@
+/**
+ * Pool Discovery Builder - Dexscreener Integration
+ * 
+ * Discovers pools from Dexscreener API, filters by TVL/volume,
+ * and writes to .cache/discovered-pools.json
+ */
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
+import { join, dirname } from 'path';
+import { fileURLToPath } from 'url';
+import { dirname as pathDirname } from 'path';
+import { config } from 'dotenv';
+import type { Address } from 'viem';
+import { createPublicClient, http, defineChain } from 'viem';
+import { loadQuarantine, isQuarantined, markQuarantined, resetQuarantine } from '@amm-arb-bot/core';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = pathDirname(__filename);
+config({ path: join(__dirname, '../../../.env') });
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TYPES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface DiscoveredPool {
+  address: `0x${string}`;
+  dexId: string;
+  baseToken: `0x${string}`;
+  quoteToken: `0x${string}`;
+  baseSymbol?: string;
+  quoteSymbol?: string;
+  initialTvlUsd: number;
+  initialVol24hUsd: number;
+  discoveredAt: number;  // ms timestamp
+  source: 'dexscreener';
+}
+
+interface DexscreenerPair {
+  chainId?: string;
+  dexId?: string;
+  pairAddress?: string;
+  baseToken?: {
+    address?: string;
+    symbol?: string;
+    name?: string;
+  };
+  quoteToken?: {
+    address?: string;
+    symbol?: string;
+    name?: string;
+  };
+  liquidity?: {
+    usd?: number | null;
+    base?: number | null;
+    quote?: number | null;
+  };
+  volume?: {
+    h24?: number | null;
+    [key: string]: number | null | undefined; // Allow other volume keys (h6, h1, etc.)
+  };
+  // Additional fields that may be present but we don't use
+  [key: string]: unknown;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const DEXSCREENER_BASE_URL = process.env.DEXSCREENER_BASE_URL || 'https://api.dexscreener.com';
+const CHAIN_ID = 999; // HyperEVM
+const MIN_TVL_USD = Number(process.env.MIN_TVL_USD || '10000');
+const MIN_VOL24H_USD = Number(process.env.MIN_VOL24H_USD || '5000');
+const MAX_POOLS_PER_SEED = Number(process.env.MAX_POOLS_PER_SEED || '200');
+const DEX_ALLOWLIST = process.env.DEX_ALLOWLIST 
+  ? process.env.DEX_ALLOWLIST.split(',').map(s => s.trim()).filter(Boolean)
+  : undefined;
+
+// Default seed tokens (HyperEVM addresses)
+const DEFAULT_SEEDS: Record<string, `0x${string}`> = {
+  WHYPE: '0x5555555555555555555555555555555555555555',
+  USDC: '0xb88339cb7199b77e23db6e890353e22632ba630f',
+  USDT0: '0xB8CE59FC3717ada4C02eaDF9682A9e934F625ebb',
+  USDH: '0x111111a1a0667d36bD57c0A9f569b98057111111',
+};
+
+// Get seed tokens from env or use defaults
+function getSeedTokens(): `0x${string}`[] {
+  const envSeeds = process.env.DISCOVERY_SEEDS;
+  if (envSeeds) {
+    return envSeeds.split(',').map(s => s.trim()).filter(s => s.startsWith('0x')) as `0x${string}`[];
+  }
+  
+  // Use defaults, filtering out placeholder addresses
+  return Object.values(DEFAULT_SEEDS).filter(addr => addr !== '0x0000000000000000000000000000000000000000');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DEXSCREENER API
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Fetch pairs for a token from Dexscreener
+ * 
+ * API endpoint: GET /token-pairs/v1/{chainId}/{tokenAddress}
+ * Returns: array of pairs directly (not wrapped in { pairs: [...] })
+ * Docs: https://docs.dexscreener.com/api/reference
+ */
+async function fetchPairsForToken(token: Address): Promise<DexscreenerPair[]> {
+  const url = `${DEXSCREENER_BASE_URL}/token-pairs/v1/hyperevm/${token}`;
+  
+  let retries = 3;
+  let lastError: Error | null = null;
+  
+  while (retries > 0) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        if (res.status === 429) {
+          // Rate limited - wait and retry
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          retries--;
+          continue;
+        }
+        throw new Error(`Dexscreener API error: ${res.status} ${res.statusText}`);
+      }
+      
+      // According to API docs, /token-pairs/v1 returns an array directly
+      const data = await res.json();
+      
+      // Handle both formats: direct array or { pairs: [...] }
+      if (Array.isArray(data)) {
+        return data as DexscreenerPair[];
+      } else if (data && typeof data === 'object' && 'pairs' in data && Array.isArray(data.pairs)) {
+        // Fallback for older API format
+        return data.pairs as DexscreenerPair[];
+      } else {
+        console.warn(`Unexpected API response format for ${token}, returning empty array`);
+        return [];
+      }
+    } catch (e: any) {
+      lastError = e;
+      retries--;
+      if (retries > 0) {
+        // Exponential backoff
+        await new Promise(resolve => setTimeout(resolve, 1000 * (4 - retries)));
+      }
+    }
+  }
+  
+  throw new Error(`Failed to fetch pairs for ${token} after retries: ${lastError?.message || 'unknown error'}`);
+}
+
+/**
+ * Normalize chain ID from Dexscreener response
+ */
+function normalizeChainId(chainId: string | undefined): number | null {
+  if (!chainId) return null;
+  
+  // Dexscreener uses 'hyperevm' as chain identifier
+  const normalized = chainId.toLowerCase();
+  if (normalized === 'hyperevm' || normalized === '999') {
+    return 999;
+  }
+  
+  return null;
+}
+
+/**
+ * Normalize pool data from Dexscreener response
+ */
+function normalizePool(pair: DexscreenerPair): DiscoveredPool | null {
+  // Validate required fields
+  if (!pair.pairAddress || !pair.baseToken?.address || !pair.quoteToken?.address) {
+    return null;
+  }
+  
+  // Check chain ID
+  const chainId = normalizeChainId(pair.chainId);
+  if (chainId !== CHAIN_ID) {
+    return null;
+  }
+  
+  // Get dexId (required)
+  const dexId = pair.dexId || 'unknown';
+  
+  // Apply dex allowlist if provided
+  if (DEX_ALLOWLIST && !DEX_ALLOWLIST.includes(dexId)) {
+    return null;
+  }
+  
+  // Get TVL and volume (defensive: handle null/undefined)
+  const tvlUsd = pair.liquidity?.usd ?? 0;
+  const vol24hUsd = pair.volume?.h24 ?? 0;
+  
+  // Apply filters
+  if (tvlUsd < MIN_TVL_USD || vol24hUsd < MIN_VOL24H_USD) {
+    return null;
+  }
+  
+  // Normalize addresses (ensure lowercase for consistency)
+  const address = pair.pairAddress.toLowerCase() as `0x${string}`;
+  const baseToken = pair.baseToken.address.toLowerCase() as `0x${string}`;
+  const quoteToken = pair.quoteToken.address.toLowerCase() as `0x${string}`;
+  
+  return {
+    address,
+    dexId,
+    baseToken,
+    quoteToken,
+    baseSymbol: pair.baseToken.symbol,
+    quoteSymbol: pair.quoteToken.symbol,
+    initialTvlUsd: tvlUsd,
+    initialVol24hUsd: vol24hUsd,
+    discoveredAt: Date.now(),
+    source: 'dexscreener',
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DISCOVERY LOGIC
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Discover pools from Dexscreener
+ */
+async function discoverPools(): Promise<DiscoveredPool[]> {
+  const seeds = getSeedTokens();
+  console.log(`\n🌱 Discovery seeds: ${seeds.length} tokens`);
+  seeds.forEach(seed => console.log(`   ${seed}`));
+  
+  // Load quarantine
+  const quarantinePath = '.cache/quarantined-pools.json';
+  const quarantine = loadQuarantine(quarantinePath);
+  console.log(`\n🚫 Quarantined pools: ${quarantine.size}`);
+  
+  const allPools: DiscoveredPool[] = [];
+  let totalRawPools = 0;
+  
+  // Fetch pairs for each seed
+  for (const seed of seeds) {
+    console.log(`\n📡 Fetching pairs for ${seed}...`);
+    try {
+      const pairs = await fetchPairsForToken(seed);
+      totalRawPools += pairs.length;
+      console.log(`   Raw pairs: ${pairs.length}`);
+      
+      // Debug: show sample pair structure if we got any
+      if (pairs.length > 0) {
+        const sample = pairs[0];
+        console.log(`   Sample pair: chainId=${sample.chainId}, dexId=${sample.dexId}, pairAddress=${sample.pairAddress?.slice(0, 20)}...`);
+        console.log(`   Sample liquidity: ${JSON.stringify(sample.liquidity)}`);
+        console.log(`   Sample volume: ${JSON.stringify(sample.volume)}`);
+      }
+      
+      // Normalize and filter
+      const normalized = pairs
+        .map(normalizePool)
+        .filter((p): p is DiscoveredPool => p !== null)
+        .filter(p => !isQuarantined(p.address, quarantine)) // Exclude quarantined
+        .slice(0, MAX_POOLS_PER_SEED); // Cap per seed
+      
+      console.log(`   Kept: ${normalized.length}`);
+      allPools.push(...normalized);
+      
+      // Rate limiting between seeds
+      await new Promise(resolve => setTimeout(resolve, 500));
+    } catch (e: any) {
+      console.error(`   ❌ Error fetching pairs for ${seed}: ${e.message}`);
+      // Continue with other seeds
+    }
+  }
+  
+  console.log(`\n📊 Total raw pools: ${totalRawPools}`);
+  console.log(`📊 Total kept (before dedup): ${allPools.length}`);
+  
+  // Deduplicate by address (keep highest TVL)
+  const poolMap = new Map<string, DiscoveredPool>();
+  for (const pool of allPools) {
+    const key = pool.address.toLowerCase();
+    const existing = poolMap.get(key);
+    if (!existing || pool.initialTvlUsd > existing.initialTvlUsd) {
+      poolMap.set(key, pool);
+    }
+  }
+  
+  const deduplicated = Array.from(poolMap.values());
+  console.log(`📊 After deduplication: ${deduplicated.length}`);
+  
+  // Sort deterministically: TVL DESC, Volume DESC, address ASC
+  deduplicated.sort((a, b) => {
+    if (a.initialTvlUsd !== b.initialTvlUsd) {
+      return b.initialTvlUsd - a.initialTvlUsd; // DESC
+    }
+    if (a.initialVol24hUsd !== b.initialVol24hUsd) {
+      return b.initialVol24hUsd - a.initialVol24hUsd; // DESC
+    }
+    return a.address.localeCompare(b.address); // ASC
+  });
+  
+  // Count by dex
+  const dexCounts = new Map<string, number>();
+  for (const pool of deduplicated) {
+    dexCounts.set(pool.dexId, (dexCounts.get(pool.dexId) || 0) + 1);
+  }
+  
+  console.log(`\n📈 Per-DEX counts:`);
+  for (const [dexId, count] of Array.from(dexCounts.entries()).sort((a, b) => b[1] - a[1])) {
+    console.log(`   ${dexId}: ${count}`);
+  }
+  
+  return deduplicated;
+}
+
+/**
+ * Write discovered pools to cache
+ */
+function writeDiscoveredPools(pools: DiscoveredPool[]): void {
+  const cacheDir = '.cache';
+  const cacheFile = join(cacheDir, 'discovered-pools.json');
+  
+  // Ensure directory exists
+  if (!existsSync(cacheDir)) {
+    mkdirSync(cacheDir, { recursive: true });
+  }
+  
+  // Write JSON
+  const data = {
+    pools,
+    discoveredAt: Date.now(),
+    count: pools.length,
+  };
+  
+  writeFileSync(cacheFile, JSON.stringify(data, null, 2) + '\n', 'utf-8');
+  console.log(`\n✅ Written ${pools.length} pools to ${cacheFile}`);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// VALIDATION
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Validate discovered pools (read token0/token1 via RPC)
+ */
+async function validatePools(): Promise<void> {
+  const cacheFile = '.cache/discovered-pools.json';
+  
+  if (!existsSync(cacheFile)) {
+    throw new Error(`Cache file not found: ${cacheFile}. Run --build first.`);
+  }
+  
+  const data = JSON.parse(readFileSync(cacheFile, 'utf-8'));
+  const pools = (data.pools || []) as DiscoveredPool[];
+  
+  console.log(`\n🔍 Validating ${pools.length} pools...`);
+  
+  const rpc = process.env.ALCHEMY_HYPEREVM_HTTP || process.env.RPC || process.env.HYPEREVM_RPC_URL;
+  if (!rpc) {
+    throw new Error('RPC URL required for validation. Set ALCHEMY_HYPEREVM_HTTP, RPC, or HYPEREVM_RPC_URL');
+  }
+  
+  const chain = defineChain({
+    id: 999,
+    name: 'HyperEVM',
+    nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
+    rpcUrls: { default: { http: [rpc] } },
+  });
+  
+  const publicClient = createPublicClient({
+    chain,
+    transport: http(rpc),
+  });
+  
+  // Minimal ABI for token0/token1
+  const POOL_ABI = [
+    { name: 'token0', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
+    { name: 'token1', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ type: 'address' }] },
+  ] as const;
+  
+  const validPools: DiscoveredPool[] = [];
+  let quarantinedCount = 0;
+  
+  for (const pool of pools) {
+    try {
+      // Try to read token0 and token1
+      await Promise.all([
+        publicClient.readContract({
+          address: pool.address,
+          abi: POOL_ABI,
+          functionName: 'token0',
+        }),
+        publicClient.readContract({
+          address: pool.address,
+          abi: POOL_ABI,
+          functionName: 'token1',
+        }),
+      ]);
+      
+      // Success - pool is valid
+      validPools.push(pool);
+    } catch (e: any) {
+      // Failed - quarantine it
+      console.log(`   ❌ ${pool.address}: ${e.message?.slice(0, 60)}...`);
+      markQuarantined(pool.address, 'validate_token0_token1_failed');
+      quarantinedCount++;
+    }
+    
+    // Rate limiting
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  
+  console.log(`\n✅ Valid pools: ${validPools.length}`);
+  console.log(`🚫 Quarantined: ${quarantinedCount}`);
+  
+  // Write updated discovered pools (without quarantined ones)
+  writeDiscoveredPools(validPools);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CLI
+// ═══════════════════════════════════════════════════════════════════════════════
+
+async function main() {
+  const args = process.argv.slice(2);
+  const command = args[0];
+  
+  if (command === '--build') {
+    console.log('🔍 Building pool discovery cache from Dexscreener...');
+    console.log(`   MIN_TVL_USD: ${MIN_TVL_USD}`);
+    console.log(`   MIN_VOL24H_USD: ${MIN_VOL24H_USD}`);
+    console.log(`   MAX_POOLS_PER_SEED: ${MAX_POOLS_PER_SEED}`);
+    if (DEX_ALLOWLIST) {
+      console.log(`   DEX_ALLOWLIST: ${DEX_ALLOWLIST.join(', ')}`);
+    }
+    
+    const pools = await discoverPools();
+    writeDiscoveredPools(pools);
+    
+    console.log(`\n✅ Discovery complete: ${pools.length} pools`);
+  } else if (command === '--validate') {
+    await validatePools();
+    console.log('\n✅ Validation complete');
+  } else if (command === '--reset-quarantine') {
+    resetQuarantine();
+    console.log('✅ Quarantine file reset');
+  } else {
+    console.error('Usage:');
+    console.error('  npx tsx apps/cli/src/cache-pools-dexscreener.ts --build');
+    console.error('  npx tsx apps/cli/src/cache-pools-dexscreener.ts --validate');
+    console.error('  npx tsx apps/cli/src/cache-pools-dexscreener.ts --reset-quarantine');
+    process.exit(1);
+  }
+}
+
+main().catch(e => {
+  console.error('Fatal error:', e);
+  process.exit(1);
+});
+

@@ -69,4 +69,6 @@ export type {
 } from "./arb/encodeArbSwap.js";
 export { buildSwapCallFromProfile } from "./arb/buildSwapCall.js";
 export type { BuildSwapCallParams, BuildSwapCallResult } from "./arb/buildSwapCall.js";
+export { loadQuarantine, isQuarantined, markQuarantined, resetQuarantine } from "./cache/quarantine.js";
+export type { QuarantineEntry } from "./cache/quarantine.js";
 
