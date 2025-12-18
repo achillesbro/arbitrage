@@ -21,8 +21,8 @@ config({ path: resolve(__dirname, '../../../.env') });
 import { createPublicClient, createWalletClient, http, defineChain, formatUnits, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-// Contract address (deployed with forceApprove fix)
-const ARB_CONTRACT = '0xC4cA1b55Ae2e11Ca602AFD5488fBF6E6Ae13D6F5' as const;
+// Contract address from environment variable
+const ARB_CONTRACT = (process.env.ARB_CONTRACT || '0x5f46e958d073DDC0A426A65F4D8a0ee880E05bc7') as `0x${string}`;
 
 // WHYPE (Wrapped HYPE) address on HyperEVM
 const WHYPE = '0x5555555555555555555555555555555555555555' as const;
@@ -40,6 +40,7 @@ const ROUTERS = {
   HYBRA_SOLIDLY: '0x0d76Fcf33C6EDeD05696549757d136788C98CC9D',
   HYPERSWAP_V2: '0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A',
   PROJECT_X_V3: '0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B',
+  NEST_ALGEBRA: '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9',
 } as const;
 
 // Minimal ABIs

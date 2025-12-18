@@ -15,7 +15,8 @@ config({ path: resolve(__dirname, '../../../.env') });
 import { createPublicClient, createWalletClient, http, defineChain } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-const ARB_CONTRACT = '0xd3C9f6869b9caCE9fE069e43665dCe051272c76C' as const;
+// Contract address from environment variable
+const ARB_CONTRACT = (process.env.ARB_CONTRACT || '0x5f46e958d073DDC0A426A65F4D8a0ee880E05bc7') as `0x${string}`;
 
 // All known routers from registry
 const ALL_ROUTERS = {
@@ -29,7 +30,8 @@ const ALL_ROUTERS = {
   RAMSES_V2: '0xdcC44285fBc236457A5cd91C2f77AD8421B0D8ED',
   HYBRA_SOLIDLY: '0x0d76Fcf33C6EDeD05696549757d136788C98CC9D',
   HYPERSWAP_V2: '0xb4a9C4e6Ea8E2191d2FA5B380452a634Fb21240A',
-  PROJECT_X_V3: '0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B', // Missing!
+  PROJECT_X_V3: '0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B',
+  NEST_ALGEBRA: '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9',
 } as const;
 
 const ARB_ABI = [

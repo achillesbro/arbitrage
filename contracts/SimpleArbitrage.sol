@@ -129,6 +129,9 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     
     /// @notice Thrown when deadline has passed
     error DeadlineExpired(uint256 deadline, uint256 currentTime);
+    
+    /// @notice Thrown when loss exceeds maximum allowed
+    error ExcessiveLoss(uint256 balanceBefore, uint256 balanceAfter, uint256 maxLoss);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // MODIFIERS
@@ -550,6 +553,111 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
                 IERC20(inputToken).safeTransfer(msg.sender, remaining);
             }
         }
+    }
+
+    /**
+     * @notice Execute arbitrage with transfer and maxLoss cap enforcement
+     * @param inputToken Token to transfer from caller
+     * @param inputAmount Amount to transfer (wei)
+     * @param profitToken Token to measure profit in (often same as inputToken)
+     * @param maxLoss Maximum loss allowed in profitToken (absolute units)
+     * @param deadline Unix timestamp after which tx reverts (0 = no deadline)
+     * @param router1 First swap router
+     * @param swapData1 First swap calldata
+     * @param router2 Second swap router
+     * @param swapData2 Second swap calldata
+     * @return profit Actual profit earned (can be negative up to maxLoss)
+     * 
+     * @dev PREREQUISITES:
+     *      - Caller must have approved this contract for inputToken
+     *      - Routers must be whitelisted
+     *      - Tokens must be approved for routers
+     * 
+     *      FLOW:
+     *      1. Tokens transferred from caller to contract
+     *      2. Arbitrage executed
+     *      3. Loss cap enforced (reverts if loss > maxLoss)
+     *      4. All tokens (including profit) returned to caller
+     */
+    function executeArbitrageWithTransferMaxLoss(
+        address inputToken,
+        uint256 inputAmount,
+        address profitToken,
+        uint256 maxLoss,
+        uint256 deadline,
+        address router1,
+        bytes calldata swapData1,
+        address router2,
+        bytes calldata swapData2
+    ) external nonReentrant onlyAllowedExecutor whenNotPaused checkDeadline(deadline) returns (int256 profit) {
+        uint256 gasStart = gasleft();
+        
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 1: Validate routers are whitelisted
+        // ─────────────────────────────────────────────────────────────────────
+        if (!allowedRouters[router1]) revert RouterNotAllowed(router1);
+        if (!allowedRouters[router2]) revert RouterNotAllowed(router2);
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 2: Pull funds from caller
+        // ─────────────────────────────────────────────────────────────────────
+        IERC20(inputToken).safeTransferFrom(msg.sender, address(this), inputAmount);
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 3: Record balance before (profit token balance)
+        // ─────────────────────────────────────────────────────────────────────
+        uint256 balanceBefore = IERC20(profitToken).balanceOf(address(this));
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 4: Execute swap 1
+        // ─────────────────────────────────────────────────────────────────────
+        (bool success1, bytes memory returnData1) = router1.call(swapData1);
+        if (!success1) revert SwapFailed(1, returnData1);
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 5: Execute swap 2
+        // ─────────────────────────────────────────────────────────────────────
+        (bool success2, bytes memory returnData2) = router2.call(swapData2);
+        if (!success2) revert SwapFailed(2, returnData2);
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 6: Record balance after
+        // ─────────────────────────────────────────────────────────────────────
+        uint256 balanceAfter = IERC20(profitToken).balanceOf(address(this));
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 7: Enforce maxLoss cap (absolute units in profitToken)
+        // ─────────────────────────────────────────────────────────────────────
+        if (balanceAfter + maxLoss < balanceBefore) {
+            revert ExcessiveLoss(balanceBefore, balanceAfter, maxLoss);
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 8: Compute signed profit
+        // ─────────────────────────────────────────────────────────────────────
+        profit = int256(balanceAfter) - int256(balanceBefore);
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 9: Transfer all profitToken balance to caller
+        // ─────────────────────────────────────────────────────────────────────
+        if (balanceAfter > 0) {
+            IERC20(profitToken).safeTransfer(msg.sender, balanceAfter);
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
+        // STEP 10: Update stats and emit event
+        // ─────────────────────────────────────────────────────────────────────
+        totalArbitrages++;
+        if (profit > 0) {
+            totalProfitWei += uint256(profit);
+        }
+        
+        emit ArbitrageExecuted(
+            msg.sender, 
+            profitToken, 
+            profit, 
+            gasStart - gasleft()
+        );
     }
 
     /**

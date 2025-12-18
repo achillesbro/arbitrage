@@ -560,7 +560,7 @@ pnpm exec tsx apps/cli/src/bridge-canary.ts --dir=evm2core --evmToken=0x... --am
 
 ### SimpleArbitrage Contract
 
-Deployed at: `0xC4cA1b55Ae2e11Ca602AFD5488fBF6E6Ae13D6F5` (HyperEVM)
+Deployed at: `0x5f46e958d073DDC0A426A65F4D8a0ee880E05bc7` (HyperEVM) - Configure via `ARB_CONTRACT` env var
 
 The `SimpleArbitrage` contract enables atomic 2-leg arbitrage across any whitelisted DEX routers. Both swaps execute in a single transaction - either both succeed or both revert.
 

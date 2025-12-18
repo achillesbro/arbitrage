@@ -52,6 +52,9 @@ import {
   areRoutersWhitelistedCached,
   cacheRoutersWhitelist,
   ROUTER_PROFILES,
+  buildSwapCallFromProfile,
+  type BuildSwapCallResult,
+  // Keep old encoders for reference (not used in execution path)
   encodeV3SwapTuple,
   encodeV3SwapFlat,
   encodeV2Swap,
@@ -65,8 +68,8 @@ import { DaemonClient } from '@arb/hypercore';
 // Configuration
 const USE_DAEMON = process.env.USE_DAEMON !== 'false'; // Default to true
 
-// Contract address (v2 with allowLoss, pause, deadline)
-const ARB_CONTRACT = '0xC4cA1b55Ae2e11Ca602AFD5488fBF6E6Ae13D6F5' as `0x${string}`;
+// Contract address from environment variable
+const ARB_CONTRACT = (process.env.ARB_CONTRACT || '0x5f46e958d073DDC0A426A65F4D8a0ee880E05bc7') as `0x${string}`;
 
 // Contract ABI v2 with allowLoss, deadline
 const ARB_ABI = [
@@ -80,6 +83,23 @@ const ARB_ABI = [
       { name: 'profitToken', type: 'address' },
       { name: 'minProfit', type: 'uint256' },
       { name: 'allowLoss', type: 'bool' },
+      { name: 'deadline', type: 'uint256' },
+      { name: 'router1', type: 'address' },
+      { name: 'swapData1', type: 'bytes' },
+      { name: 'router2', type: 'address' },
+      { name: 'swapData2', type: 'bytes' },
+    ],
+    outputs: [{ name: 'profit', type: 'int256' }],
+  },
+  {
+    name: 'executeArbitrageWithTransferMaxLoss',
+    type: 'function',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'inputToken', type: 'address' },
+      { name: 'inputAmount', type: 'uint256' },
+      { name: 'profitToken', type: 'address' },
+      { name: 'maxLoss', type: 'uint256' },
       { name: 'deadline', type: 'uint256' },
       { name: 'router1', type: 'address' },
       { name: 'swapData1', type: 'bytes' },
@@ -126,6 +146,7 @@ const ARB_ABI = [
   { name: 'ExecutorNotAllowed', type: 'error', inputs: [{ name: 'executor', type: 'address' }] },
   { name: 'ContractPaused', type: 'error', inputs: [] },
   { name: 'DeadlineExpired', type: 'error', inputs: [{ name: 'deadline', type: 'uint256' }, { name: 'currentTime', type: 'uint256' }] },
+  { name: 'ExcessiveLoss', type: 'error', inputs: [{ name: 'balanceBefore', type: 'uint256' }, { name: 'balanceAfter', type: 'uint256' }, { name: 'maxLoss', type: 'uint256' }] },
   { name: 'ZeroAddress', type: 'error', inputs: [] },
   { name: 'ArrayLengthMismatch', type: 'error', inputs: [] },
 ] as const;
@@ -691,6 +712,7 @@ async function main() {
   const tokenOut = arg('tokenOut') as Address | undefined;
   const amountInStr = arg('amountIn');
   const minProfitStr = arg('minProfit', '0');
+  const maxLossStr = arg('maxLoss');
   const simulate = arg('simulate', 'false') === 'true';
   const useContractBalance = arg('useContractBalance', 'false') === 'true';
   const allowLoss = arg('allowLoss', 'false') === 'true';
@@ -701,7 +723,7 @@ Usage:
   npx tsx src/arb-execute.ts \\
     --pool1=0x... --pool2=0x... \\
     --tokenIn=0x... --tokenMid=0x... [--tokenOut=0x...] \\
-    --amountIn=100 [--minProfit=0.5] \\
+    --amountIn=100 [--minProfit=0.5] [--maxLoss=1.0] \\
     [--simulate=true] [--useContractBalance=true] [--allowLoss=true]
 
 For circular arb (A → B → A), omit --tokenOut (defaults to tokenIn)
@@ -710,11 +732,17 @@ Options:
   --simulate=true         Dry run without executing
   --useContractBalance=true   Use tokens already in contract (executeArbitrage)
   --allowLoss=true        Allow unprofitable trades (for testing only!)
+  --maxLoss=1.0           Max loss allowed (uses executeArbitrageWithTransferMaxLoss)
 `);
     process.exit(1);
   }
 
   const actualTokenOut = tokenOut || tokenIn; // Circular arb by default
+
+  // Validate: maxLoss only works with wallet transfer (not contract balance)
+  if (maxLossStr && useContractBalance) {
+    throw new Error('--maxLoss cannot be used with --useContractBalance. maxLoss requires executeArbitrageWithTransferMaxLoss which pulls from wallet.');
+  }
 
   // Connect daemon early for later confirmation (non-blocking)
   let daemon: DaemonClient | null = null;
@@ -817,13 +845,23 @@ Options:
 
   const amountIn = parseUnits(amountInStr, decimalsIn);
   const minProfit = parseUnits(minProfitStr!, decimalsOut);
+  const maxLoss = maxLossStr ? parseUnits(maxLossStr, decimalsOut) : undefined;
 
   const isCircular = tokenIn.toLowerCase() === actualTokenOut.toLowerCase();
   console.log(`\nTrade Path: ${symbolIn} → ${symbolMid} → ${symbolOut}${isCircular ? ' (circular)' : ''}`);
   console.log(`Amount In: ${amountInStr} ${symbolIn}`);
-  console.log(`Min Profit: ${minProfitStr} ${symbolOut}`);
+  if (maxLoss !== undefined) {
+    console.log(`Max Loss: ${maxLossStr} ${symbolOut} (using executeArbitrageWithTransferMaxLoss)`);
+  } else {
+    console.log(`Min Profit: ${minProfitStr} ${symbolOut}`);
+  }
   if (allowLoss) console.log(`Allow Loss: YES (testing mode)`);
-  console.log(`Source: ${useContractBalance ? 'Contract balance' : 'Your wallet'} (${useContractBalance ? 'executeArbitrage' : 'executeArbitrageWithTransfer'})`);
+  const functionName = useContractBalance 
+    ? 'executeArbitrage' 
+    : maxLoss !== undefined 
+      ? 'executeArbitrageWithTransferMaxLoss' 
+      : 'executeArbitrageWithTransfer';
+  console.log(`Source: ${useContractBalance ? 'Contract balance' : 'Your wallet'} (${functionName})`);
 
   // Get pool info
   const poolClassifyStart = Date.now();
@@ -873,43 +911,121 @@ Options:
     console.log(`[TIMING] Router check: ${formatDuration(timings.routerCheck)}`);
   }
 
-  // Quote swap 1 to get expected output
+  // Build swap calls using adapter layer (handles all router variants including tickSpacing)
   const quoteStart = Date.now();
-  console.log('\n📊 Quoting swap 1...');
+  console.log('\n📊 Building swap 1 (using adapter layer)...');
   
-  let expectedMidAmount: bigint;
+  let swapCall1: BuildSwapCallResult;
   try {
-    expectedMidAmount = await quoteSwap(publicClient, poolInfo1, tokenIn, tokenMid, amountIn);
-    console.log(`   Expected output: ${formatUnits(expectedMidAmount, decimalsMid)} ${symbolMid}`);
+    const swap1Params = {
+      publicClient,
+      profileKey: poolInfo1.profileKey,
+      pool: poolInfo1.address,
+      tokenIn,
+      tokenOut: tokenMid,
+      amountIn,
+      recipient: ARB_CONTRACT,
+      rpc,
+      deadlineSec: 300,
+      slippageBps: 100,
+      fee: poolInfo1.fee,
+      tickSpacing: poolInfo1.tickSpacing,
+      stable: poolInfo1.stable,
+    };
+    swapCall1 = await buildSwapCallFromProfile(swap1Params);
+    console.log(`   Router: ${swapCall1.to}`);
+    console.log(`   Quoted output: ${formatUnits(swapCall1.amountOut, decimalsMid)} ${symbolMid}`);
+    console.log(`   Min output: ${formatUnits(swapCall1.minOut, decimalsMid)} ${symbolMid}`);
   } catch (e: any) {
-    console.log(`\n❌ QUOTE FAILED - Cannot proceed without accurate quote!`);
+    console.log(`\n❌ BUILD FAILED for swap 1 - Cannot proceed!`);
     console.log(`   Error: ${e.message || e}`);
-    console.log(`\n   Without an accurate quote, swap 2 will fail.`);
+    console.log(`\n   This indicates swap 1 cannot be quoted/encoded.`);
     console.log(`   Please verify:`);
     console.log(`   1. Pool has sufficient liquidity`);
-    console.log(`   2. Quoter address is correct for this DEX`);
+    console.log(`   2. Pool metadata is correct (fee/tickSpacing/stable)`);
     console.log(`   3. Token pair exists in this pool`);
-    throw new Error(`Quote failed for swap 1: ${e.message || e}`);
+    throw new Error(`Build failed for swap 1: ${e.message || e}`);
   }
   
-  // Apply 2% slippage for swap2 input (use 98% of expected output)
-  const swap2Amount = expectedMidAmount * 98n / 100n;
-  console.log(`   Swap 2 input (with 2% buffer): ${formatUnits(swap2Amount, decimalsMid)} ${symbolMid}`);
+  // Use exact quoted amountOut from swap 1 for swap 2 (no buffer)
+  // Note: Swap 1 will revert if actual output < minOut, so we can safely use the quoted amountOut
+  const swap2Amount = swapCall1.amountOut;
+  console.log(`   Swap 2 input (exact quoted amount): ${formatUnits(swap2Amount, decimalsMid)} ${symbolMid}`);
+  
+  // Build swap 2 to validate the path and expected output
+  console.log('\n📊 Building swap 2 (using adapter layer)...');
+  let swapCall2: BuildSwapCallResult;
+  try {
+    const swap2Params = {
+      publicClient,
+      profileKey: poolInfo2.profileKey,
+      pool: poolInfo2.address,
+      tokenIn: tokenMid,
+      tokenOut: actualTokenOut,
+      amountIn: swap2Amount,
+      recipient: ARB_CONTRACT,
+      rpc,
+      deadlineSec: 300,
+      slippageBps: 100,
+      fee: poolInfo2.fee,
+      tickSpacing: poolInfo2.tickSpacing,
+      stable: poolInfo2.stable,
+    };
+    swapCall2 = await buildSwapCallFromProfile(swap2Params);
+    console.log(`   Router: ${swapCall2.to}`);
+    console.log(`   Expected output: ${formatUnits(swapCall2.amountOut, decimalsOut)} ${symbolOut}`);
+    console.log(`   Min output: ${formatUnits(swapCall2.minOut, decimalsOut)} ${symbolOut}`);
+    
+    // Calculate expected profit/loss
+    const expectedProfit = swapCall2.amountOut - amountIn;
+    const expectedProfitFormatted = formatUnits(expectedProfit > 0n ? expectedProfit : -expectedProfit, decimalsOut);
+    if (expectedProfit > 0n) {
+      console.log(`   Expected profit: +${expectedProfitFormatted} ${symbolOut}`);
+    } else {
+      console.log(`   Expected loss: -${expectedProfitFormatted} ${symbolOut}`);
+      if (maxLoss !== undefined) {
+        const lossExceedsMax = -expectedProfit > maxLoss;
+        if (lossExceedsMax) {
+          console.log(`   ⚠️  WARNING: Expected loss (${expectedProfitFormatted}) exceeds maxLoss (${formatUnits(maxLoss, decimalsOut)})`);
+        } else {
+          console.log(`   ✅ Expected loss within maxLoss limit`);
+        }
+      }
+    }
+  } catch (e: any) {
+    console.log(`\n❌ BUILD FAILED for swap 2 - Cannot proceed!`);
+    console.log(`   Error: ${e.message || e}`);
+    console.log(`\n   This indicates swap 2 will likely fail.`);
+    console.log(`   Possible causes:`);
+    console.log(`   1. Insufficient liquidity in pool 2`);
+    console.log(`   2. Price moved significantly since swap 1 quote`);
+    console.log(`   3. Pool 2 doesn't support this token pair`);
+    console.log(`   4. Pool metadata incorrect (fee/tickSpacing/stable)`);
+    throw new Error(`Build failed for swap 2: ${e.message || e}`);
+  }
   
   timings.quote = Date.now() - quoteStart;
-  console.log(`[TIMING] Quote: ${formatDuration(timings.quote)}`);
+  console.log(`[TIMING] Quote + Encode: ${formatDuration(timings.quote)}`);
 
-  // Encode swaps
-  const encodeStart = Date.now();
-  // Swap 1: tokenIn → tokenMid (recipient = ARB_CONTRACT)
-  const swapData1 = encodeSwap(poolInfo1, tokenIn, tokenMid, amountIn, ARB_CONTRACT);
+  // Extract swap data from adapter results
+  const swapData1 = swapCall1.data;
+  const swapData2 = swapCall2.data;
+  const router1 = swapCall1.to;
+  const router2 = swapCall2.to;
+  // Use exact quoted amounts (swap 1 will revert if actual output < minOut, so quoted amountOut is safe to use)
+  const swap1QuotedOutput = swapCall1.amountOut;  // Exact quoted output from swap 1
+  const swap2QuotedOutput = swapCall2.amountOut;   // Quoted output from swap 2
+  
+  // Verify routers match profile (should always match, but check for safety)
+  if (router1.toLowerCase() !== poolInfo1.router.toLowerCase()) {
+    console.log(`⚠️  Warning: Swap 1 router mismatch: adapter=${router1}, profile=${poolInfo1.router}`);
+  }
+  if (router2.toLowerCase() !== poolInfo2.router.toLowerCase()) {
+    console.log(`⚠️  Warning: Swap 2 router mismatch: adapter=${router2}, profile=${poolInfo2.router}`);
+  }
+  
   console.log(`\nSwap 1 calldata: ${swapData1.slice(0, 66)}...`);
-
-  // Swap 2: tokenMid → tokenOut (recipient = ARB_CONTRACT)
-  const swapData2 = encodeSwap(poolInfo2, tokenMid, actualTokenOut, swap2Amount, ARB_CONTRACT);
   console.log(`Swap 2 calldata: ${swapData2.slice(0, 66)}...`);
-  timings.encodeSwaps = Date.now() - encodeStart;
-  console.log(`[TIMING] Encode swaps: ${formatDuration(timings.encodeSwaps)}`);
 
   if (simulate) {
     // Print timing summary even in simulation mode
@@ -1029,8 +1145,8 @@ Options:
       console.log(`  minProfit: ${minProfit}`);
       console.log(`  allowLoss: ${allowLoss}`);
       console.log(`  deadline: ${deadline}`);
-      console.log(`  router1: ${poolInfo1.router}`);
-      console.log(`  router2: ${poolInfo2.router}`);
+      console.log(`  router1: ${router1}`);
+      console.log(`  router2: ${router2}`);
       
       txHash = await walletClient.writeContract({
         address: ARB_CONTRACT,
@@ -1041,45 +1157,77 @@ Options:
           minProfit,       // minProfit
           allowLoss,       // allowLoss (NEW)
           deadline,        // deadline (NEW)
-          poolInfo1.router, // router1
+          router1,         // router1 (from adapter)
           swapData1,       // swapData1
-          poolInfo2.router, // router2
+          router2,         // router2 (from adapter)
           swapData2,       // swapData2
         ],
         account,
         chain,
       });
     } else {
-      // Use executeArbitrageWithTransfer (pull tokens from user)
-      console.log('\n📋 Calling executeArbitrageWithTransfer with:');
-      console.log(`  inputToken: ${tokenIn}`);
-      console.log(`  inputAmount: ${amountIn}`);
-      console.log(`  profitToken: ${actualTokenOut}`);
-      console.log(`  minProfit: ${minProfit}`);
-      console.log(`  allowLoss: ${allowLoss}`);
-      console.log(`  deadline: ${deadline}`);
-      console.log(`  router1: ${poolInfo1.router}`);
-      console.log(`  router2: ${poolInfo2.router}`);
-      
-      txHash = await walletClient.writeContract({
-        address: ARB_CONTRACT,
-        abi: ARB_ABI,
-        functionName: 'executeArbitrageWithTransfer',
-        args: [
-          tokenIn,         // inputToken
-          amountIn,        // inputAmount
-          actualTokenOut,  // profitToken
-          minProfit,       // minProfit
-          allowLoss,       // allowLoss (NEW)
-          deadline,        // deadline (NEW)
-          poolInfo1.router, // router1
-          swapData1,       // swapData1
-          poolInfo2.router, // router2
-          swapData2,       // swapData2
-        ],
-        account,
-        chain,
-      });
+      // Use executeArbitrageWithTransfer or executeArbitrageWithTransferMaxLoss
+      if (maxLoss !== undefined) {
+        // Use executeArbitrageWithTransferMaxLoss (pull tokens from user with maxLoss cap)
+        console.log('\n📋 Calling executeArbitrageWithTransferMaxLoss with:');
+        console.log(`  inputToken: ${tokenIn}`);
+        console.log(`  inputAmount: ${amountIn}`);
+        console.log(`  profitToken: ${actualTokenOut}`);
+        console.log(`  maxLoss: ${maxLoss}`);
+        console.log(`  deadline: ${deadline}`);
+        console.log(`  router1: ${router1}`);
+        console.log(`  router2: ${router2}`);
+        
+        txHash = await walletClient.writeContract({
+          address: ARB_CONTRACT,
+          abi: ARB_ABI,
+          functionName: 'executeArbitrageWithTransferMaxLoss',
+          args: [
+            tokenIn,         // inputToken
+            amountIn,        // inputAmount
+            actualTokenOut,  // profitToken
+            maxLoss,         // maxLoss
+            deadline,        // deadline
+            router1,         // router1 (from adapter)
+            swapData1,       // swapData1
+            router2,         // router2 (from adapter)
+            swapData2,       // swapData2
+          ],
+          account,
+          chain,
+        });
+      } else {
+        // Use executeArbitrageWithTransfer (pull tokens from user)
+        console.log('\n📋 Calling executeArbitrageWithTransfer with:');
+        console.log(`  inputToken: ${tokenIn}`);
+        console.log(`  inputAmount: ${amountIn}`);
+        console.log(`  profitToken: ${actualTokenOut}`);
+        console.log(`  minProfit: ${minProfit}`);
+        console.log(`  allowLoss: ${allowLoss}`);
+        console.log(`  deadline: ${deadline}`);
+        console.log(`  router1: ${router1}`);
+        console.log(`  router2: ${router2}`);
+        
+        txHash = await walletClient.writeContract({
+          address: ARB_CONTRACT,
+          abi: ARB_ABI,
+          functionName: 'executeArbitrageWithTransfer',
+          args: [
+            tokenIn,         // inputToken
+            amountIn,        // inputAmount
+            actualTokenOut,  // profitToken
+            minProfit,       // minProfit
+            allowLoss,       // allowLoss (NEW)
+            deadline,        // deadline (NEW)
+            router1,         // router1 (from adapter)
+            swapData1,       // swapData1
+            router2,         // router2 (from adapter)
+            swapData2,       // swapData2
+          ],
+          account,
+          chain,
+        });
+      }
     }
   } catch (e: any) {
     // Decode error if possible
@@ -1178,7 +1326,7 @@ Options:
     console.log('\n─ Trade Executed ─');
     console.log(`Path: ${symbolIn} → ${symbolMid} → ${symbolOut}`);
     console.log(`Swap 1 input: ${formatUnits(amountIn, decimalsIn)} ${symbolIn}`);
-    console.log(`Swap 1 quote: ~${formatUnits(expectedMidAmount, decimalsMid)} ${symbolMid}`);
+    console.log(`Swap 1 quote: ~${formatUnits(swap1QuotedOutput, decimalsMid)} ${symbolMid}`);
     
     // Decode ArbitrageExecuted event to get exact profit
     console.log('\n─ PnL Summary ─');

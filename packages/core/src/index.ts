@@ -67,4 +67,6 @@ export type {
   SolidlySwapParams,
   RouterType,
 } from "./arb/encodeArbSwap.js";
+export { buildSwapCallFromProfile } from "./arb/buildSwapCall.js";
+export type { BuildSwapCallParams, BuildSwapCallResult } from "./arb/buildSwapCall.js";
 
