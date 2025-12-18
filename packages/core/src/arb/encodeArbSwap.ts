@@ -5,7 +5,8 @@
  * The key difference from regular swaps: recipient is the arb contract, not your wallet.
  */
 
-import { encodeFunctionData, type Address } from 'viem';
+import { encodeFunctionData, encodeAbiParameters, type Address } from 'viem';
+import type { RouterProfile } from '../dex/types.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -169,7 +170,11 @@ function getDeadline(deadlineSec = 300): bigint {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /**
- * Encode V3 swap (tuple style - Uniswap SwapRouter, Hybra, UltraSolid, Ramses)
+ * Encode V3 swap (tuple style - Uniswap SwapRouter, Hybra, Ramses)
+ * 
+ * Uses the profile's v3RouterVariant to determine the correct encoding:
+ * - router01_flat: Uses Router01 encoding (0x414bf389) with flat parameters
+ * - swaprouter_tuple: Uses SwapRouter encoding (0x04e45aaf) with tuple parameters
  * 
  * @example
  * const data = encodeV3SwapTuple({
@@ -179,9 +184,17 @@ function getDeadline(deadlineSec = 300): bigint {
  *   recipient: arbContract,
  *   amountIn: parseUnits("100", 6),
  *   amountOutMinimum: 0n,
- * });
+ * }, profile);
  */
-export function encodeV3SwapTuple(params: V3SwapParams): `0x${string}` {
+export function encodeV3SwapTuple(params: V3SwapParams, profile?: RouterProfile): `0x${string}` {
+  // Check profile's v3RouterVariant to determine encoding style
+  // If profile says router01_flat, use Router01 encoding even though classified as v3_tuple
+  if (profile?.v3RouterVariant === 'router01_flat') {
+    return encodeV3SwapFlat(params);
+  }
+  
+  // Standard SwapRouter tuple style (0x04e45aaf)
+  // Default behavior if no profile provided or v3RouterVariant is swaprouter_tuple
   return encodeFunctionData({
     abi: V3_SWAP_ROUTER_ABI,
     functionName: 'exactInputSingle',
@@ -201,6 +214,10 @@ export function encodeV3SwapTuple(params: V3SwapParams): `0x${string}` {
 /**
  * Encode V3 swap (flat style - HyperSwap Router01)
  * 
+ * Router01 uses flat parameters with selector 0x414bf389
+ * We manually set the selector to ensure correctness (viem's encodeFunctionData
+ * may generate a different selector if ABI doesn't match exactly)
+ * 
  * @example
  * const data = encodeV3SwapFlat({
  *   tokenIn: USDC,
@@ -212,10 +229,22 @@ export function encodeV3SwapTuple(params: V3SwapParams): `0x${string}` {
  * });
  */
 export function encodeV3SwapFlat(params: V3SwapParams): `0x${string}` {
-  return encodeFunctionData({
-    abi: V3_ROUTER01_ABI,
-    functionName: 'exactInputSingle',
-    args: [
+  // Router01 exactInputSingle selector: 0x414bf389
+  // Parameters (flat): tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, sqrtPriceLimitX96
+  const selector = '0x414bf389';
+  
+  const encodedParams = encodeAbiParameters(
+    [
+      { type: 'address' },  // tokenIn
+      { type: 'address' },  // tokenOut
+      { type: 'uint24' },   // fee
+      { type: 'address' },  // recipient
+      { type: 'uint256' },  // deadline
+      { type: 'uint256' },  // amountIn
+      { type: 'uint256' },  // amountOutMinimum
+      { type: 'uint160' },  // sqrtPriceLimitX96
+    ],
+    [
       params.tokenIn,
       params.tokenOut,
       params.fee,
@@ -225,7 +254,9 @@ export function encodeV3SwapFlat(params: V3SwapParams): `0x${string}` {
       params.amountOutMinimum,
       params.sqrtPriceLimitX96 ?? 0n,
     ]
-  });
+  );
+  
+  return `${selector}${encodedParams.slice(2)}` as `0x${string}`;
 }
 
 /**
@@ -339,6 +370,7 @@ export const ROUTER_TYPES: Record<string, RouterType> = {
   
   // Algebra style
   '0x4e73E421480a7E0C24fB3c11019254edE194f736': 'algebra',   // Kittenswap
+  '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9': 'algebra',   // Nest Exchange
   
   // Solidly style
   '0x0d76Fcf33C6EDeD05696549757d136788C98CC9D': 'solidly',   // Hybra Solidly

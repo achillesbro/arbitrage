@@ -4,6 +4,9 @@ import { Client as UndiciClient } from "undici";
 
 type AggFill = { orderId: number; filledSz: number; avgPx: number; lastPx: number; done?: boolean };
 
+// Back-compat alias: older code paths used FillAgg; keep it as AggFill.
+type FillAgg = AggFill;
+
 type PlaceOrderResult = { orderId: number | null; status: any; t_ack: number; path: "ws" | "http" | "ws->http" };
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));

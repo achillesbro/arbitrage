@@ -69,6 +69,14 @@ export class EvmWsState {
     wsReconnects: 0,
   };
 
+  // newHeads subscribers (for reactive strategies)
+  private newHeadListeners = new Set<(blockNumber: bigint) => void>();
+
+  onNewHead(cb: (blockNumber: bigint) => void): () => void {
+    this.newHeadListeners.add(cb);
+    return () => this.newHeadListeners.delete(cb);
+  }
+
   constructor(wsUrl: string, httpUrl: string, nativeRpcUrl?: string) {
     this.wsUrl = wsUrl;
     this.httpUrl = httpUrl;
@@ -227,6 +235,15 @@ export class EvmWsState {
       
       // Check pending tx confirmations
       this.checkPendingTx();
+
+      // Notify listeners (best-effort; must not throw)
+      for (const cb of this.newHeadListeners) {
+        try {
+          cb(blockNumber);
+        } catch (e: any) {
+          log.warn({ err: e?.message ?? String(e) }, "evm_ws_newhead_listener_error");
+        }
+      }
       
       // Check pending transfer waiters by fetching logs for this block
       if (this.transferWaiters.size > 0) {

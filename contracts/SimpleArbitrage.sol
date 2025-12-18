@@ -33,6 +33,11 @@ import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
  * ╚══════════════════════════════════════════════════════════════════════════════╝
  */
 
+interface IWHYPE {
+    function deposit() external payable;
+    function withdraw(uint256) external;
+}
+
 contract SimpleArbitrage is Ownable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -42,6 +47,10 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     
     /// @notice Maximum uint256 for infinite approvals
     uint256 private constant MAX_UINT256 = type(uint256).max;
+
+    /// @notice Wrapped native HYPE (WHYPE) on HyperEVM
+    /// @dev Chain convention: 0x5555...5555
+    address public constant WHYPE = 0x5555555555555555555555555555555555555555;
 
     // ═══════════════════════════════════════════════════════════════════════════
     // STATE VARIABLES
@@ -389,6 +398,66 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     // ═══════════════════════════════════════════════════════════════════════════
     // ARBITRAGE FUNCTIONS - Main Entry Points
     // ═══════════════════════════════════════════════════════════════════════════
+
+    /// @notice Generic execution step (target + value + calldata)
+    struct Step {
+        address target;
+        uint256 value;
+        bytes data;
+    }
+
+    /**
+     * @notice Execute N steps funded from native HYPE, settle back to native HYPE.
+     *
+     * @dev Flow:
+     *  1) Record native balance before this call's msg.value
+     *  2) Wrap msg.value into WHYPE
+     *  3) Execute each step (router calls) in order
+     *  4) Unwrap all WHYPE balance back to native HYPE
+     *  5) Enforce min native profit
+     *  6) Transfer all native HYPE balance to caller
+     *
+     * Notes:
+     *  - Steps are expected to be router calls that consume/produce ERC-20 balances held by this contract.
+     *  - Routers must be whitelisted (allowedRouters[target] == true) for every step to avoid arbitrary calls.
+     */
+    function executeStepsFromHype(
+        Step[] calldata steps,
+        uint256 minHypeProfit,
+        uint256 deadline
+    ) external payable nonReentrant onlyAllowedExecutor whenNotPaused checkDeadline(deadline) {
+        // Native HYPE before this call (exclude msg.value)
+        uint256 hypeBefore = address(this).balance - msg.value;
+
+        // Wrap msg.value into WHYPE
+        if (msg.value > 0) {
+            IWHYPE(WHYPE).deposit{value: msg.value}();
+        }
+
+        // Execute steps
+        for (uint256 i = 0; i < steps.length; i++) {
+            Step calldata s = steps[i];
+            if (!allowedRouters[s.target]) revert RouterNotAllowed(s.target);
+            (bool ok, bytes memory returnData) = s.target.call{value: s.value}(s.data);
+            if (!ok) revert SwapFailed(uint8(i + 1), returnData);
+        }
+
+        // Unwrap all WHYPE back to native HYPE
+        uint256 whypeBal = IERC20(WHYPE).balanceOf(address(this));
+        if (whypeBal > 0) {
+            IWHYPE(WHYPE).withdraw(whypeBal);
+        }
+
+        // Enforce min profit in native HYPE
+        uint256 hypeAfter = address(this).balance;
+        require(hypeAfter >= hypeBefore + minHypeProfit, "MIN_PROFIT");
+
+        // Transfer all native HYPE to caller
+        if (hypeAfter > 0) {
+            (bool success, ) = payable(msg.sender).call{value: hypeAfter}("");
+            require(success, "HYPE_TRANSFER_FAIL");
+        }
+    }
     
     /**
      * @notice Execute a two-leg arbitrage using contract's existing balance

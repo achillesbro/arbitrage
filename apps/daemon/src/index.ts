@@ -14,6 +14,7 @@ import { DaemonState } from "./state.js";
 import { EvmWsState } from "./evmWsState.js";
 import { startIpc } from "./ipcServer.js";
 import { log } from "@arb/hypercore";
+import { startReactiveArb } from "./reactive-arb.js";
 
 const user = (process.env.WALLET_ADDRESS ?? "").toLowerCase();
 if (!user || !user.startsWith("0x")) {
@@ -61,6 +62,11 @@ state.start().catch((e) => {
 if (evmWsState) {
   evmWsState.start().catch((e) => {
     log.error({ err: e }, "evm_ws_start_error");
+  });
+
+  // Reactive arbitrage loop (optional)
+  startReactiveArb(evmWsState).catch((e) => {
+    log.error({ err: e }, "reactive_arb_start_error");
   });
 }
 

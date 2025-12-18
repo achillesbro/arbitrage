@@ -8,5 +8,15 @@
     "decimals": 6,
     "symbol": "USDC",
     "lastUpdated": 1765634464479
+  },
+  "0x5748ae796ae46a4f1348a1693de4b50560485562": {
+    "decimals": 18,
+    "symbol": "LHYPE",
+    "lastUpdated": 1765889249858
+  },
+  "0x9fdbda0a5e284c32744d2f17ee5c74b284993463": {
+    "decimals": 8,
+    "symbol": "UBTC",
+    "lastUpdated": 1765908112357
   }
 }

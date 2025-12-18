@@ -17,6 +17,7 @@ contract DeploySimpleArbitrage is Script {
     address constant RAMSES_V3 = 0x76D91074B46fF76E04FE59a90526a40009943fd2;
     address constant RAMSES_V2 = 0xdcC44285fBc236457A5cd91C2f77AD8421B0D8ED;
     address constant PRJX_V3 = 0x1EbDFC75FfE3ba3de61E7138a3E8706aC841Af9B;
+    address constant NEST_EXCHANGE = 0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9;
     
     function run() external {
         uint256 deployerPrivateKey = vm.envUint("PRIVATE_KEY");
@@ -32,8 +33,8 @@ contract DeploySimpleArbitrage is Script {
         
         console.log("Contract deployed at:", address(arb));
         
-        // Whitelist all known routers (11 total)
-        address[] memory routers = new address[](11);
+        // Whitelist all known routers (12 total)
+        address[] memory routers = new address[](12);
         routers[0] = HYPERSWAP_V3;
         routers[1] = HYPERSWAP_V2;
         routers[2] = KITTENSWAP;
@@ -45,6 +46,7 @@ contract DeploySimpleArbitrage is Script {
         routers[8] = RAMSES_V3;
         routers[9] = RAMSES_V2;
         routers[10] = PRJX_V3;
+        routers[11] = NEST_EXCHANGE;
         
         arb.setRoutersAllowed(routers);
         console.log("Whitelisted", routers.length, "routers");
@@ -68,6 +70,7 @@ contract DeploySimpleArbitrage is Script {
         console.log("  Ramses V3:", arb.isRouterAllowed(RAMSES_V3));
         console.log("  Ramses V2:", arb.isRouterAllowed(RAMSES_V2));
         console.log("  Project X V3:", arb.isRouterAllowed(PRJX_V3));
+        console.log("  Nest Exchange:", arb.isRouterAllowed(NEST_EXCHANGE));
         console.log("\n=== v2 FEATURES ===");
         console.log("- allowLoss: Allow unprofitable trades for testing");
         console.log("- deadline: MEV protection with tx expiry");

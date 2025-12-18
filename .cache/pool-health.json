@@ -1,0 +1,1373 @@
+{
+  "version": 1,
+  "updatedAt": 1766056878807,
+  "pools": {
+    "0xbe352daf66af94ccf2012a154a67daef95facb91": {
+      "address": "0xbe352daf66af94ccf2012a154a67daef95facb91",
+      "failCount": 0,
+      "lastOkAt": 1766056878768,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xbd19e19e4b70eb7f248695a42208bc1edbbfb57d": {
+      "address": "0xbd19e19e4b70eb7f248695a42208bc1edbbfb57d",
+      "failCount": 0,
+      "lastOkAt": 1766056878766,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x6c9a33e3b592c0d65b3ba59355d5be0d38259285": {
+      "address": "0x6c9a33e3b592c0d65b3ba59355d5be0d38259285",
+      "failCount": 0,
+      "lastOkAt": 1766056878769,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x0d6ecb912b6ee160e95bc198b618acc1bcb92525": {
+      "address": "0x0d6ecb912b6ee160e95bc198b618acc1bcb92525",
+      "failCount": 0,
+      "lastOkAt": 1766056878769,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xaf80230eb13222db743c21762f65a046bb5f5437": {
+      "address": "0xaf80230eb13222db743c21762f65a046bb5f5437",
+      "failCount": 0,
+      "lastOkAt": 1766056878770,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xb09a299e9f7d333420d347eebe0456cb0f8545d5": {
+      "address": "0xb09a299e9f7d333420d347eebe0456cb0f8545d5",
+      "failCount": 0,
+      "lastOkAt": 1766056878770,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x3a36b04bcc1d5e2e303981ef643d2668e00b43e7": {
+      "address": "0x3a36b04bcc1d5e2e303981ef643d2668e00b43e7",
+      "failCount": 0,
+      "lastOkAt": 1766056878770,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xa83d60b1a9ca6dd1d0d2d9275c700114f2f3a8d6": {
+      "address": "0xa83d60b1a9ca6dd1d0d2d9275c700114f2f3a8d6",
+      "failCount": 0,
+      "lastOkAt": 1766056878771,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x5cbe810071de393de35e574fb2830e16da794bab": {
+      "address": "0x5cbe810071de393de35e574fb2830e16da794bab",
+      "failCount": 0,
+      "lastOkAt": 1766056878771,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x719d7f4388cb0efb6a48f3c3266e443edce6588a": {
+      "address": "0x719d7f4388cb0efb6a48f3c3266e443edce6588a",
+      "failCount": 0,
+      "lastOkAt": 1766056878771,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x94291bea4c3ac9dbe81615083bb9a028722eebec": {
+      "address": "0x94291bea4c3ac9dbe81615083bb9a028722eebec",
+      "failCount": 0,
+      "lastOkAt": 1766056878772,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xee02e3a3034e9ef3bd569b140bc9911fcf1ba067": {
+      "address": "0xee02e3a3034e9ef3bd569b140bc9911fcf1ba067",
+      "failCount": 0,
+      "lastOkAt": 1766056878772,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xfd0cb41a4a28b5ca13affe65cd5924f461b3c850": {
+      "address": "0xfd0cb41a4a28b5ca13affe65cd5924f461b3c850",
+      "failCount": 0,
+      "lastOkAt": 1766056878773,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x337b56d87a6185cd46af3ac2cdf03cbc37070c30": {
+      "address": "0x337b56d87a6185cd46af3ac2cdf03cbc37070c30",
+      "failCount": 0,
+      "lastOkAt": 1766056878774,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x705d5dda03d170384eb43eb1aa692a6fc548306f": {
+      "address": "0x705d5dda03d170384eb43eb1aa692a6fc548306f",
+      "failCount": 0,
+      "lastOkAt": 1766056878773,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x467364bd2a633208b4534f5b7ec11d24604546e4": {
+      "address": "0x467364bd2a633208b4534f5b7ec11d24604546e4",
+      "failCount": 0,
+      "lastOkAt": 1766056878775,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x46abbdfc675ffa9ddf032c64fee363745204e63e": {
+      "address": "0x46abbdfc675ffa9ddf032c64fee363745204e63e",
+      "failCount": 0,
+      "lastOkAt": 1766056878774,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x45fbf9786cdbde9e940620f4af0eb42b76848d17": {
+      "address": "0x45fbf9786cdbde9e940620f4af0eb42b76848d17",
+      "failCount": 0,
+      "lastOkAt": 1766056878776,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xd727866efc12da4b80ab3c3f9aef90eb80026364": {
+      "address": "0xd727866efc12da4b80ab3c3f9aef90eb80026364",
+      "failCount": 0,
+      "lastOkAt": 1766056878776,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x09de938d3e788af06fd6d0819db9226150d4a0f3": {
+      "address": "0x09de938d3e788af06fd6d0819db9226150d4a0f3",
+      "failCount": 0,
+      "lastOkAt": 1766056878775,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xcd238eafadb112515910f8d09d94a90ac8c180fe": {
+      "address": "0xcd238eafadb112515910f8d09d94a90ac8c180fe",
+      "failCount": 0,
+      "lastOkAt": 1766056878776,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xc08fec05f656690e2658ef8082f909e8d6edc727": {
+      "address": "0xc08fec05f656690e2658ef8082f909e8d6edc727",
+      "failCount": 0,
+      "lastOkAt": 1766056878777,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xbe052ed684849311604d7a4bc45ef291526e34a2": {
+      "address": "0xbe052ed684849311604d7a4bc45ef291526e34a2",
+      "failCount": 0,
+      "lastOkAt": 1766056878777,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x6297d78cf834de4aa2b82377e35c0951f49396f5": {
+      "address": "0x6297d78cf834de4aa2b82377e35c0951f49396f5",
+      "failCount": 0,
+      "lastOkAt": 1766056878779,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x5a177cf0effb7e0e7115d792e587c1a5a9cbc9d4": {
+      "address": "0x5a177cf0effb7e0e7115d792e587c1a5a9cbc9d4",
+      "failCount": 0,
+      "lastOkAt": 1766056878778,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xdfa3bd13024111b84b2d8a3ead6b0f4a18192afb": {
+      "address": "0xdfa3bd13024111b84b2d8a3ead6b0f4a18192afb",
+      "failCount": 0,
+      "lastOkAt": 1766056878779,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xc22fad66665343d385608cc45d2e1484f9ba8d6b": {
+      "address": "0xc22fad66665343d385608cc45d2e1484f9ba8d6b",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xe5b51f0519819e609447ab1239cf7d4324c76ceb": {
+      "address": "0xe5b51f0519819e609447ab1239cf7d4324c76ceb",
+      "failCount": 0,
+      "lastOkAt": 1766056878780,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xa7e0a5de51bb8c1db4997faa0cf775466d059642": {
+      "address": "0xa7e0a5de51bb8c1db4997faa0cf775466d059642",
+      "failCount": 0,
+      "lastOkAt": 1766056878780,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xf0856ba4406f2bc15bd2f0b9d02d4ea0ac86ed29": {
+      "address": "0xf0856ba4406f2bc15bd2f0b9d02d4ea0ac86ed29",
+      "failCount": 0,
+      "lastOkAt": 1766056878779,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x5d5bd83d0951a99036cdb986da8840acdf9e6085": {
+      "address": "0x5d5bd83d0951a99036cdb986da8840acdf9e6085",
+      "failCount": 0,
+      "lastOkAt": 1766056878780,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x40699d85809d10d416674390e698f04cf94de61c": {
+      "address": "0x40699d85809d10d416674390e698f04cf94de61c",
+      "failCount": 0,
+      "lastOkAt": 1766056878781,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x6ae099fd8695c51f94954f93ca3fcb6c9bddb2a4": {
+      "address": "0x6ae099fd8695c51f94954f93ca3fcb6c9bddb2a4",
+      "failCount": 0,
+      "lastOkAt": 1766056878781,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x161fb7d6c764f81dae581e8a4981772750416727": {
+      "address": "0x161fb7d6c764f81dae581e8a4981772750416727",
+      "failCount": 0,
+      "lastOkAt": 1766056878782,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x20e6e73c91a29d21bde672562a4b16649d66623e": {
+      "address": "0x20e6e73c91a29d21bde672562a4b16649d66623e",
+      "failCount": 0,
+      "lastOkAt": 1766056878783,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x998007a512531d9081e116f85605c40d41abd4f1": {
+      "address": "0x998007a512531d9081e116f85605c40d41abd4f1",
+      "failCount": 0,
+      "lastOkAt": 1766056878782,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x0d3e8f6949dcaca02cbd1aaf7ca840f4f36216b7": {
+      "address": "0x0d3e8f6949dcaca02cbd1aaf7ca840f4f36216b7",
+      "failCount": 0,
+      "lastOkAt": 1766056878783,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x3603ffebb994cc110b4186040cac3005b2cf4465": {
+      "address": "0x3603ffebb994cc110b4186040cac3005b2cf4465",
+      "failCount": 0,
+      "lastOkAt": 1766056878784,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x97584240245b1ec7f890c4446b539c0ec0016ccd": {
+      "address": "0x97584240245b1ec7f890c4446b539c0ec0016ccd",
+      "failCount": 4,
+      "lastOkAt": null,
+      "lastFailAt": 1765906129599,
+      "disabledUntil": 1765992529599,
+      "totalOk": 0,
+      "totalFail": 4,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x56abfaf40f5b7464e9cc8cff1af13863d6914508": {
+      "address": "0x56abfaf40f5b7464e9cc8cff1af13863d6914508",
+      "failCount": 0,
+      "lastOkAt": 1766056878784,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x3c1403335d0ca7d0a73c9e775b25514537c2b809": {
+      "address": "0x3c1403335d0ca7d0a73c9e775b25514537c2b809",
+      "failCount": 0,
+      "lastOkAt": 1766056878783,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xf54c4fb065902d759b4ad13a5676e879a851b4b9": {
+      "address": "0xf54c4fb065902d759b4ad13a5676e879a851b4b9",
+      "failCount": 0,
+      "lastOkAt": 1766056878784,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x4b1c654692969505573abe14ab4f742002d6a557": {
+      "address": "0x4b1c654692969505573abe14ab4f742002d6a557",
+      "failCount": 0,
+      "lastOkAt": 1766056878785,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xbbfe05d869521d678665884786dde20e43b6d4e9": {
+      "address": "0xbbfe05d869521d678665884786dde20e43b6d4e9",
+      "failCount": 0,
+      "lastOkAt": 1765974479282,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 53,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x21092837c89a1858aa7e6631fcf77a5f12c10218": {
+      "address": "0x21092837c89a1858aa7e6631fcf77a5f12c10218",
+      "failCount": 0,
+      "lastOkAt": 1766056878784,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x9aa281b23341ce69d4b1500367a43cfc42005538": {
+      "address": "0x9aa281b23341ce69d4b1500367a43cfc42005538",
+      "failCount": 0,
+      "lastOkAt": null,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 0,
+      "totalFail": 0
+    },
+    "0x12df9913e9e08453440e3c4b1ae73819160b513e": {
+      "address": "0x12df9913e9e08453440e3c4b1ae73819160b513e",
+      "failCount": 0,
+      "lastOkAt": 1766056878785,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x955dadf7bd49c941b6c5f9c19ee845c656cff85d": {
+      "address": "0x955dadf7bd49c941b6c5f9c19ee845c656cff85d",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x04183b7f588fa69d4c6ae17a54c93fe953afd032": {
+      "address": "0x04183b7f588fa69d4c6ae17a54c93fe953afd032",
+      "failCount": 0,
+      "lastOkAt": 1766056878785,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xe712d505572b3f84c1b4deb99e1beab9dd0e23c9": {
+      "address": "0xe712d505572b3f84c1b4deb99e1beab9dd0e23c9",
+      "failCount": 0,
+      "lastOkAt": 1766056878786,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x8326507ed1195b00ee36b585c8f085a279df96a1": {
+      "address": "0x8326507ed1195b00ee36b585c8f085a279df96a1",
+      "failCount": 0,
+      "lastOkAt": 1766056878787,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x28973cbc1a222faefa314454985f1788b26234ec": {
+      "address": "0x28973cbc1a222faefa314454985f1788b26234ec",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xa579d38ef405c381e68d2f78ef71289bfcd87e9d": {
+      "address": "0xa579d38ef405c381e68d2f78ef71289bfcd87e9d",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x7319ac5bb90164191bd236c16000fa3f1c29e456": {
+      "address": "0x7319ac5bb90164191bd236c16000fa3f1c29e456",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x43779f5e56720fbd7f99a18ca4b625838bec934c": {
+      "address": "0x43779f5e56720fbd7f99a18ca4b625838bec934c",
+      "failCount": 0,
+      "lastOkAt": 1766056878787,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x2850fe0dcf4ca5e0a7b8355f4a875f96a92de948": {
+      "address": "0x2850fe0dcf4ca5e0a7b8355f4a875f96a92de948",
+      "failCount": 0,
+      "lastOkAt": 1766056878786,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5": {
+      "address": "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5",
+      "failCount": 0,
+      "lastOkAt": 1766056878787,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x494385b47d58ef303413e1141acdf7700bc150ef": {
+      "address": "0x494385b47d58ef303413e1141acdf7700bc150ef",
+      "failCount": 0,
+      "lastOkAt": 1766056878788,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x466f0cd324dcc4ad31053a0bc2013eae7e474420": {
+      "address": "0x466f0cd324dcc4ad31053a0bc2013eae7e474420",
+      "failCount": 0,
+      "lastOkAt": 1766056878789,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x397245177035ed361207d934e193235aef38c747": {
+      "address": "0x397245177035ed361207d934e193235aef38c747",
+      "failCount": 0,
+      "lastOkAt": 1765974479284,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 53,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x1f65d89680e19aca52132079c5790da8e641127c": {
+      "address": "0x1f65d89680e19aca52132079c5790da8e641127c",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x5f5e466665397bd71f9ba595ce83e06593e51584": {
+      "address": "0x5f5e466665397bd71f9ba595ce83e06593e51584",
+      "failCount": 0,
+      "lastOkAt": null,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 0,
+      "totalFail": 0
+    },
+    "0xe7aea6b7d997016d4fbbbae0cf0ab4d02bca087e": {
+      "address": "0xe7aea6b7d997016d4fbbbae0cf0ab4d02bca087e",
+      "failCount": 0,
+      "lastOkAt": 1766056878789,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x51323f313e36a93fac2e1e929e48b961ffce5510": {
+      "address": "0x51323f313e36a93fac2e1e929e48b961ffce5510",
+      "failCount": 0,
+      "lastOkAt": 1766056878786,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xb71cb9e2c7dbecc7afa1964ecda166d7dc476367": {
+      "address": "0xb71cb9e2c7dbecc7afa1964ecda166d7dc476367",
+      "failCount": 0,
+      "lastOkAt": 1766056878789,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x5d44142d5a7c5df7494520b7794b8cb745fc02f1": {
+      "address": "0x5d44142d5a7c5df7494520b7794b8cb745fc02f1",
+      "failCount": 0,
+      "lastOkAt": 1766056878787,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xc8ca03cfc474abe2f62ffd22389fedf3748ae572": {
+      "address": "0xc8ca03cfc474abe2f62ffd22389fedf3748ae572",
+      "failCount": 0,
+      "lastOkAt": 1765974479284,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 53,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xfbae5c7c1edaee089e2c3867f6dfb9cecff0f0a3": {
+      "address": "0xfbae5c7c1edaee089e2c3867f6dfb9cecff0f0a3",
+      "failCount": 0,
+      "lastOkAt": 1766056878793,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xc8c4be1dc9b90fabf408fbe8ecc5554b980a07f8": {
+      "address": "0xc8c4be1dc9b90fabf408fbe8ecc5554b980a07f8",
+      "failCount": 0,
+      "lastOkAt": 1766056878794,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x4b655692d5b5199273c116b2e72b4c584cd81e94": {
+      "address": "0x4b655692d5b5199273c116b2e72b4c584cd81e94",
+      "failCount": 0,
+      "lastOkAt": 1766056878795,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x7ca42c636f68717f0d84e5c9f0991bb7858060da": {
+      "address": "0x7ca42c636f68717f0d84e5c9f0991bb7858060da",
+      "failCount": 0,
+      "lastOkAt": 1766056878794,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 80,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x97d8aa32452d8db04119dfd2e87328ad4c4b9424": {
+      "address": "0x97d8aa32452d8db04119dfd2e87328ad4c4b9424",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570692,
+      "disabledUntil": 1766136970692,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xcfea924dab3d59303c2a17254980b4b0ab1bd5a2": {
+      "address": "0xcfea924dab3d59303c2a17254980b4b0ab1bd5a2",
+      "failCount": 0,
+      "lastOkAt": 1766056878794,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xaaa10c4cf5bbb39df6aa7c9995e1505c96e45a8b": {
+      "address": "0xaaa10c4cf5bbb39df6aa7c9995e1505c96e45a8b",
+      "failCount": 0,
+      "lastOkAt": 1766056878795,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xaa245bc7328f40d77a50175435d438dc2821dd62": {
+      "address": "0xaa245bc7328f40d77a50175435d438dc2821dd62",
+      "failCount": 4,
+      "lastOkAt": null,
+      "lastFailAt": 1765906129600,
+      "disabledUntil": 1765992529600,
+      "totalOk": 0,
+      "totalFail": 4,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xbe512f5881b85c48d9c17bc5bb2be047d156d696": {
+      "address": "0xbe512f5881b85c48d9c17bc5bb2be047d156d696",
+      "failCount": 0,
+      "lastOkAt": 1766056878789,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x57a39276da55040800eff10e4bcaaa0dafbb9a06": {
+      "address": "0x57a39276da55040800eff10e4bcaaa0dafbb9a06",
+      "failCount": 0,
+      "lastOkAt": 1766056878796,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xa486bf1d8c2cdbef9d17104499791141fa796c69": {
+      "address": "0xa486bf1d8c2cdbef9d17104499791141fa796c69",
+      "failCount": 0,
+      "lastOkAt": 1766056878796,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x5ea7be53123c6442158628a2c8440f0a338e3dfa": {
+      "address": "0x5ea7be53123c6442158628a2c8440f0a338e3dfa",
+      "failCount": 0,
+      "lastOkAt": 1766056878795,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x3d11c557c07cf58d84251f3a211e52bd991b1dde": {
+      "address": "0x3d11c557c07cf58d84251f3a211e52bd991b1dde",
+      "failCount": 0,
+      "lastOkAt": 1766056878796,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xc025fdb71f748a13b4aa4b703369f78d42bdcd38": {
+      "address": "0xc025fdb71f748a13b4aa4b703369f78d42bdcd38",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570692,
+      "disabledUntil": 1766136970692,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x7068cdb854a1503e85c6a2c229a9c3e1053fa352": {
+      "address": "0x7068cdb854a1503e85c6a2c229a9c3e1053fa352",
+      "failCount": 0,
+      "lastOkAt": 1765974479286,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 53,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x8b2199b1e8878483541d5d8e2e15107ee2f4da99": {
+      "address": "0x8b2199b1e8878483541d5d8e2e15107ee2f4da99",
+      "failCount": 0,
+      "lastOkAt": 1766056878798,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x81f816af3db999f8ab2b8bb886de2ecd937fcdc4": {
+      "address": "0x81f816af3db999f8ab2b8bb886de2ecd937fcdc4",
+      "failCount": 0,
+      "lastOkAt": 1766056878796,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x4c4ed89e17715bc4ebdcd2685f9152f8a0d8201e": {
+      "address": "0x4c4ed89e17715bc4ebdcd2685f9152f8a0d8201e",
+      "failCount": 0,
+      "lastOkAt": 1766056878796,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 80,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x80648e427ce8f09d30a711514263f2df05a959a7": {
+      "address": "0x80648e427ce8f09d30a711514263f2df05a959a7",
+      "failCount": 0,
+      "lastOkAt": 1766056878799,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 80,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xd2c34b86f9c2a1beb3d07eafba85a9d92dc6a248": {
+      "address": "0xd2c34b86f9c2a1beb3d07eafba85a9d92dc6a248",
+      "failCount": 0,
+      "lastOkAt": 1766056878799,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xaeae69783e3121196a45f3930fa141f462a4df2f": {
+      "address": "0xaeae69783e3121196a45f3930fa141f462a4df2f",
+      "failCount": 0,
+      "lastOkAt": 1766056878799,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x55443b2a8ee28dc35172d9e7d8982b4282415356": {
+      "address": "0x55443b2a8ee28dc35172d9e7d8982b4282415356",
+      "failCount": 0,
+      "lastOkAt": 1766056878795,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xc0578d20762fd5f4ba6f09124993709ffaa029ab": {
+      "address": "0xc0578d20762fd5f4ba6f09124993709ffaa029ab",
+      "failCount": 0,
+      "lastOkAt": 1766056878800,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x299e9f369a2fe22c70155bd8e367e260a033e51b": {
+      "address": "0x299e9f369a2fe22c70155bd8e367e260a033e51b",
+      "failCount": 0,
+      "lastOkAt": 1766056878800,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x4455d363261840bf1bdc0aa602b4bb59c9b9eb83": {
+      "address": "0x4455d363261840bf1bdc0aa602b4bb59c9b9eb83",
+      "failCount": 0,
+      "lastOkAt": 1766056878800,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x65d733e1a26cc98f9e5df6ab30f2bdc5c640215d": {
+      "address": "0x65d733e1a26cc98f9e5df6ab30f2bdc5c640215d",
+      "failCount": 0,
+      "lastOkAt": 1766056878800,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x4c3078122fe4f946a6dd3bff487c19661dea9314": {
+      "address": "0x4c3078122fe4f946a6dd3bff487c19661dea9314",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570692,
+      "disabledUntil": 1766136970692,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xf37befa5de220e52fb06b02087f5ba650377d0ad": {
+      "address": "0xf37befa5de220e52fb06b02087f5ba650377d0ad",
+      "failCount": 0,
+      "lastOkAt": 1766056878801,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xf7680273b7f00204f35d02c6b2891edd5863c642": {
+      "address": "0xf7680273b7f00204f35d02c6b2891edd5863c642",
+      "failCount": 0,
+      "lastOkAt": 1766056878801,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x24a37584f98dadb64a0d1276266823aa8260be54": {
+      "address": "0x24a37584f98dadb64a0d1276266823aa8260be54",
+      "failCount": 0,
+      "lastOkAt": 1766056878802,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x08502a683aab6d21df800825b74216e915f4f60d": {
+      "address": "0x08502a683aab6d21df800825b74216e915f4f60d",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050553154,
+      "disabledUntil": 1766136953154,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "Classification: Unable to classify pool 0x08502a683aab6d21df800825",
+      "family": "unknown"
+    },
+    "0xec31710146ee79faf276a7076b67a9b2ecabeae3": {
+      "address": "0xec31710146ee79faf276a7076b67a9b2ecabeae3",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050569817,
+      "disabledUntil": 1766136969817,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "Classification: Unable to classify pool 0xec31710146ee79faf276a707",
+      "family": "unknown"
+    },
+    "0x12e5f773134a6df0fcc74aedddcca0429a08eaa6": {
+      "address": "0x12e5f773134a6df0fcc74aedddcca0429a08eaa6",
+      "failCount": 0,
+      "lastOkAt": 1766056878802,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x8b317492514ae4c952650dcd58dd6cc3f78b2d5e": {
+      "address": "0x8b317492514ae4c952650dcd58dd6cc3f78b2d5e",
+      "failCount": 0,
+      "lastOkAt": 1766056878803,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xc8e5ee73b80bb3f6c9b5348771de8217abd412e7": {
+      "address": "0xc8e5ee73b80bb3f6c9b5348771de8217abd412e7",
+      "failCount": 0,
+      "lastOkAt": 1766056878802,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x5a716e045421b0977ca5bfb4f3394139c6a069bc": {
+      "address": "0x5a716e045421b0977ca5bfb4f3394139c6a069bc",
+      "failCount": 0,
+      "lastOkAt": 1766056878804,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xb0588a09096f1029b25d14f788a480044d8c546b": {
+      "address": "0xb0588a09096f1029b25d14f788a480044d8c546b",
+      "failCount": 0,
+      "lastOkAt": 1766056878804,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xbbcf8523811060e1c112a8459284a48a4b17661f": {
+      "address": "0xbbcf8523811060e1c112a8459284a48a4b17661f",
+      "failCount": 0,
+      "lastOkAt": 1766056878804,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 80,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x7cac5c8ad2fb1216d3f262b2c9cd5548d0329e78": {
+      "address": "0x7cac5c8ad2fb1216d3f262b2c9cd5548d0329e78",
+      "failCount": 0,
+      "lastOkAt": 1765974479289,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 53,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x7a37621a2a490214f03e6ce7199aeca9b7c565cc": {
+      "address": "0x7a37621a2a490214f03e6ce7199aeca9b7c565cc",
+      "failCount": 0,
+      "lastOkAt": 1766056878804,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xc555ffeab8e0e88b2587e0a75eca8b8ced5ccb40": {
+      "address": "0xc555ffeab8e0e88b2587e0a75eca8b8ced5ccb40",
+      "failCount": 0,
+      "lastOkAt": 1766056878805,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x54175d986b00292b669b9aefa0a466d12b8215d6": {
+      "address": "0x54175d986b00292b669b9aefa0a466d12b8215d6",
+      "failCount": 0,
+      "lastOkAt": 1766056878805,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x53013eee337bb394f0d92a20335a33bbc925acdc": {
+      "address": "0x53013eee337bb394f0d92a20335a33bbc925acdc",
+      "failCount": 0,
+      "lastOkAt": 1766056878805,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 87,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x7db294f26c753ce4fa54a1577aef7f837ea91fdc": {
+      "address": "0x7db294f26c753ce4fa54a1577aef7f837ea91fdc",
+      "failCount": 0,
+      "lastOkAt": 1766056878781,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 64,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x71d1fde797e1810711e4c9abcfca6ef04c266196": {
+      "address": "0x71d1fde797e1810711e4c9abcfca6ef04c266196",
+      "failCount": 0,
+      "lastOkAt": 1766056878782,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x006418dcd73f6da03a667ad161ccb9b39ceeea60": {
+      "address": "0x006418dcd73f6da03a667ad161ccb9b39ceeea60",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570690,
+      "disabledUntil": 1766136970690,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xa33601b7811dc089cafeb7c7b97fc4c8271899b2": {
+      "address": "0xa33601b7811dc089cafeb7c7b97fc4c8271899b2",
+      "failCount": 0,
+      "lastOkAt": null,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 0,
+      "totalFail": 0
+    },
+    "0x07c249fa3902fd243ad0fa58047be8a3262b7104": {
+      "address": "0x07c249fa3902fd243ad0fa58047be8a3262b7104",
+      "failCount": 0,
+      "lastOkAt": 1766056878799,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 66,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x36de5262ade55357a15226b85e2f20622d6eb203": {
+      "address": "0x36de5262ade55357a15226b85e2f20622d6eb203",
+      "failCount": 0,
+      "lastOkAt": 1766056878803,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 66,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0xf7179a2d763b1d4754e614df9898048ab9c8608b": {
+      "address": "0xf7179a2d763b1d4754e614df9898048ab9c8608b",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570692,
+      "disabledUntil": 1766136970692,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xf6e10d4bf5706fd25e2460ad61a35e5568c2f303": {
+      "address": "0xf6e10d4bf5706fd25e2460ad61a35e5568c2f303",
+      "failCount": 0,
+      "lastOkAt": 1766056878804,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xa4abf3edc4c470675c2dfd01b7e23a81a89cf24e": {
+      "address": "0xa4abf3edc4c470675c2dfd01b7e23a81a89cf24e",
+      "failCount": 0,
+      "lastOkAt": 1766056878805,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x1adb022127b150559acd3aa8b02809cc001aae07": {
+      "address": "0x1adb022127b150559acd3aa8b02809cc001aae07",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570692,
+      "disabledUntil": 1766136970692,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xe2cbc3dc6ca620ff1985d3ce83090a0f65551391": {
+      "address": "0xe2cbc3dc6ca620ff1985d3ce83090a0f65551391",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570693,
+      "disabledUntil": 1766136970693,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xf18ec0caaeb02f590158ecfb06c6108c818e0935": {
+      "address": "0xf18ec0caaeb02f590158ecfb06c6108c818e0935",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570693,
+      "disabledUntil": 1766136970693,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x0dba5b5b3fcfe2dcb9957359a4dab7bb5526be47": {
+      "address": "0x0dba5b5b3fcfe2dcb9957359a4dab7bb5526be47",
+      "failCount": 0,
+      "lastOkAt": 1766056878806,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x0e7e71e7481a67eeeaf395dc53cfd62816842946": {
+      "address": "0x0e7e71e7481a67eeeaf395dc53cfd62816842946",
+      "failCount": 5,
+      "lastOkAt": null,
+      "lastFailAt": 1766050570693,
+      "disabledUntil": 1766136970693,
+      "totalOk": 0,
+      "totalFail": 5,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0xa5e7902a249058b042985df0b1b4b0d057b4fc8d": {
+      "address": "0xa5e7902a249058b042985df0b1b4b0d057b4fc8d",
+      "failCount": 0,
+      "lastOkAt": 1766056878806,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x13b146978b03cda11a429d8b1b8bb179d3bd2af3": {
+      "address": "0x13b146978b03cda11a429d8b1b8bb179d3bd2af3",
+      "failCount": 4,
+      "lastOkAt": null,
+      "lastFailAt": 1765907992317,
+      "disabledUntil": 1765994392317,
+      "totalOk": 0,
+      "totalFail": 4,
+      "lastError": "State read failed",
+      "family": "univ3"
+    },
+    "0x1d89493586554c054b98c00facb61c56451002fa": {
+      "address": "0x1d89493586554c054b98c00facb61c56451002fa",
+      "failCount": 0,
+      "lastOkAt": 1766056878807,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0xe4ffc3f8949d4fe101c5da859ded276f06dd1ad3": {
+      "address": "0xe4ffc3f8949d4fe101c5da859ded276f06dd1ad3",
+      "failCount": 0,
+      "lastOkAt": 1766056878807,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x83c3057b58635bbf10482beb561fee52acf1f520": {
+      "address": "0x83c3057b58635bbf10482beb561fee52acf1f520",
+      "failCount": 0,
+      "lastOkAt": 1766056878807,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 59,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x056f0975f104cb5318ecc55f0c82b33a756d29c6": {
+      "address": "0x056f0975f104cb5318ecc55f0c82b33a756d29c6",
+      "failCount": 0,
+      "lastOkAt": 1766056878788,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 34,
+      "totalFail": 0,
+      "family": "univ2"
+    },
+    "0xe80affc98bf58d99718e48db208df337e2420c49": {
+      "address": "0xe80affc98bf58d99718e48db208df337e2420c49",
+      "failCount": 0,
+      "lastOkAt": 1766056878801,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 34,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x8809840c14d857583fcbd7891eacfdbc10a8c9a4": {
+      "address": "0x8809840c14d857583fcbd7891eacfdbc10a8c9a4",
+      "failCount": 0,
+      "lastOkAt": 1766056878791,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 27,
+      "totalFail": 0,
+      "family": "algebra"
+    },
+    "0x5a77b0d96ad87defee407ed5244c942ff7fc5779": {
+      "address": "0x5a77b0d96ad87defee407ed5244c942ff7fc5779",
+      "failCount": 0,
+      "lastOkAt": 1766056878793,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 27,
+      "totalFail": 0,
+      "family": "univ2"
+    },
+    "0x30cb0468bc2fa63b90269a0a78bcd7cecbe7ccc6": {
+      "address": "0x30cb0468bc2fa63b90269a0a78bcd7cecbe7ccc6",
+      "failCount": 0,
+      "lastOkAt": 1766056878806,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 27,
+      "totalFail": 0,
+      "family": "univ3"
+    },
+    "0x3cf44ef1500c1d559c8e81dffd6baeb0966b2712": {
+      "address": "0x3cf44ef1500c1d559c8e81dffd6baeb0966b2712",
+      "failCount": 0,
+      "lastOkAt": 1766056878806,
+      "lastFailAt": null,
+      "disabledUntil": null,
+      "totalOk": 27,
+      "totalFail": 0,
+      "family": "algebra"
+    }
+  }
+}

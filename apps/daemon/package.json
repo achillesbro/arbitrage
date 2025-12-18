@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@arb/hypercore": "workspace:*",
+    "@amm-arb-bot/core": "workspace:*",
     "dotenv": "^16.4.5",
     "pino": "^10.1.0",
     "undici": "^6.20.0",

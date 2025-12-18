@@ -20,6 +20,7 @@ const US_V2_FACTORY = DEX_PROFILES.ultrasolid_v2.factory.toLowerCase();
 const RAMSES_V3_FACTORY = DEX_PROFILES.ramses_v3.factory.toLowerCase();
 const RAMSES_V2_FACTORY = DEX_PROFILES.ramses_v2.factory.toLowerCase();
 const PRJX_V3_FACTORY = DEX_PROFILES.prjx_v3.factory.toLowerCase();
+const NEST_FACTORY = DEX_PROFILES.nest_algebra?.factory?.toLowerCase() || undefined;
 
 // Hybra factory addresses
 const HYBRA_V4_FACTORY = '0x32b9dA73215255d50D84FeB51540B75acC1324c2' as Address;
@@ -72,6 +73,73 @@ export async function tryPrjxV3(publicClient: PublicClient, poolAddr: Address, p
     family: 'univ3' as const,
     traits: { variant: 'feeTiered' as const, tokens: { token0: t0, token1: t1 }, fee: Number(fee) }
   };
+}
+
+// Factory-first classification for Nest Exchange (Algebra)
+export async function classifyNest(publicClient: PublicClient, poolAddr: Address) {
+  if (!NEST_FACTORY) return { ok: false };
+  
+  const pool = poolAddr.toLowerCase();
+  
+  // Try to read token0/token1 from pool (Algebra pools have these)
+  let token0: Address | undefined;
+  let token1: Address | undefined;
+  
+  try {
+    token0 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IAlgebraPool as any,
+      functionName: 'token0',
+      args: []
+    }) as Address;
+    token1 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IAlgebraPool as any,
+      functionName: 'token1',
+      args: []
+    }) as Address;
+  } catch {
+    return { ok: false };
+  }
+  
+  if (!token0 || !token1) return { ok: false };
+  
+  // Verify pool belongs to Nest factory via poolByPair
+  try {
+    await rl();
+    const expectedPool = await publicClient.readContract({
+      address: NEST_FACTORY as `0x${string}`,
+      abi: IAlgebraPool as any, // Algebra factory uses poolByPair
+      functionName: 'poolByPair',
+      args: [token0, token1]
+    }) as string;
+    done();
+    
+    if (expectedPool?.toLowerCase() === pool) {
+      return { ok: true, family: 'algebra' as const };
+    }
+  } catch {
+    done();
+    // Try alternative method name (getPair)
+    try {
+      await rl();
+      const expectedPool = await publicClient.readContract({
+        address: NEST_FACTORY as `0x${string}`,
+        abi: IUniswapV2Factory as any,
+        functionName: 'getPair',
+        args: [token0, token1]
+      }) as string;
+      done();
+      
+      if (expectedPool?.toLowerCase() === pool) {
+        return { ok: true, family: 'algebra' as const };
+      }
+    } catch {
+      done();
+    }
+  }
+  
+  return { ok: false };
 }
 
 // Factory-first classification for Ramses pools

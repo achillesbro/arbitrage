@@ -560,7 +560,46 @@ pnpm exec tsx apps/cli/src/bridge-canary.ts --dir=evm2core --evmToken=0x... --am
 
 ### SimpleArbitrage Contract
 
-Deployed at: `0xC4cA1b55Ae2e11Ca602AFD5488fBF6E6Ae13D6F5` (HyperEVM)
+Default deployment: `0xAf303781CE772F60e6DFDdBEd59b48f321B216E7` (HyperEVM)
+
+**Note:** Contract address can be overridden via `ARB_CONTRACT` environment variable. All CLI tools use `getArbContractAddress()` which checks the env var first, then falls back to the default.
+
+### Contract Setup
+
+After deployment, the contract is automatically configured with:
+- ✅ All known routers whitelisted (12 routers)
+- ✅ Owner set to deployer address
+- ✅ Executor whitelist disabled (anyone can execute)
+- ✅ Contract unpaused (ready to use)
+
+**One-time setup: Approve tokens for routers**
+
+The contract needs infinite ERC20 approvals from itself to all routers. This is a one-time operation per token:
+
+```bash
+# Dry-run to see what will be approved
+npx tsx apps/cli/src/approve-all.ts --dry-run
+
+# Execute approvals (chunked to avoid gas limit)
+# Default: 5 tokens × 6 routers per transaction
+npx tsx apps/cli/src/approve-all.ts --run
+
+# Custom chunk sizes (if hitting gas limits)
+npx tsx apps/cli/src/approve-all.ts --run --tokenChunk=3 --routerChunk=4
+```
+
+**Verify setup:**
+
+```bash
+# Check if contract is paused
+npx tsx apps/cli/src/arb-contract.ts --action=stats
+
+# Check router whitelist status
+npx tsx apps/cli/src/arb-whitelist.ts --action=list
+
+# Check token approvals (for a specific token/router pair)
+npx tsx apps/cli/src/arb-contract.ts --action=allowance --token=0x5555555555555555555555555555555555555555 --router=0x4E2960a8cd19B467b82d26D83fAcb0fAE26b094D
+```
 
 The `SimpleArbitrage` contract enables atomic 2-leg arbitrage across any whitelisted DEX routers. Both swaps execute in a single transaction - either both succeed or both revert.
 
