@@ -2,5 +2,9 @@
   "0x7fb49675fe9b32ef36b27895c7a1257f58a17e35": {
     "spacing": 50,
     "ts": 1765268406649
+  },
+  "0x12e5f773134a6df0fcc74aedddcca0429a08eaa6": {
+    "spacing": 100,
+    "ts": 1766158530760
   }
 }

@@ -8,5 +8,15 @@
     "decimals": 6,
     "symbol": "USDC",
     "lastUpdated": 1765634464479
+  },
+  "0xfd739d4e423301ce9385c1fb8850539d657c296d": {
+    "decimals": 18,
+    "symbol": "kHYPE",
+    "lastUpdated": 1766071719193
+  },
+  "0x000000000000780555bd0bca3791f89f9542c2d6": {
+    "decimals": 18,
+    "symbol": "KNTQ",
+    "lastUpdated": 1766154933885
   }
 }

@@ -4,6 +4,10 @@ import { toHex, concatHex, encodeAbiParameters, sliceHex, padHex } from 'viem';
 // Ramses UniversalRouter opcodes (verified)
 // NOTE: These can be overridden via profile.meta.urOpcodes if needed
 //
+// Ramses UR is 1:1 compatible with Uniswap's Universal Router for swaps.
+// The only difference is for LP positions (not swaps): LP positions use tick spacing (int24)
+// instead of fee (uint24) in the path encoding. For swaps, we use fee (uint24) as shown below.
+//
 const CMD_V3_SWAP_EXACT_IN_SINGLE = 0x00;   // Ramses: V3_SWAP_EXACT_IN
 // Note: Ramses UR doesn't appear to have a separate deadline command
 // Deadline is typically part of the swap parameters or handled differently

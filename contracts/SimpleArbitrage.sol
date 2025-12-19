@@ -129,7 +129,7 @@ contract SimpleArbitrage is Ownable, ReentrancyGuard {
     
     /// @notice Thrown when deadline has passed
     error DeadlineExpired(uint256 deadline, uint256 currentTime);
-    
+
     /// @notice Thrown when loss exceeds maximum allowed
     error ExcessiveLoss(uint256 balanceBefore, uint256 balanceAfter, uint256 maxLoss);
 

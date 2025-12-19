@@ -1,0 +1,94 @@
+{
+  "candidates": [
+    {
+      "ts": 1766166388649,
+      "chainId": 999,
+      "mode": "loopA_v1_shell",
+      "pairKey": "hyperevm:0x000000000000780555bd0bca3791f89f9542c2d6-0x5555555555555555555555555555555555555555",
+      "pool1": "0xd19a88824a363e9291a6d0fc3baafa93aafc12c5",
+      "pool2": "0x12e5f773134a6df0fcc74aedddcca0429a08eaa6",
+      "tokenIn": "0x5555555555555555555555555555555555555555",
+      "tokenMid": "0x000000000000780555bD0BCA3791f89f9542c2d6",
+      "tokenOut": "0x5555555555555555555555555555555555555555",
+      "dex1": "prjx",
+      "dex2": "ramses",
+      "edgeHintBps": 39.36,
+      "notes": [
+        "anchor=WHYPE",
+        "pools=2",
+        "buyDex=prjx",
+        "sellDex=ramses",
+        "buyTvl=187989",
+        "sellTvl=25111"
+      ]
+    },
+    {
+      "ts": 1766166388649,
+      "chainId": 999,
+      "mode": "loopA_v1_shell",
+      "pairKey": "hyperevm:0x5555555555555555555555555555555555555555-0xbe6727b535545c67d5caa73dea54865b92cf7907",
+      "pool1": "0x719d7f4388cb0efb6a48f3c3266e443edce6588a",
+      "pool2": "0xe5b51f0519819e609447ab1239cf7d4324c76ceb",
+      "tokenIn": "0x5555555555555555555555555555555555555555",
+      "tokenMid": "0xBe6727B535545C67d5cAa73dEa54865B92CF7907",
+      "tokenOut": "0x5555555555555555555555555555555555555555",
+      "dex1": "hyperswap",
+      "dex2": "ramses",
+      "edgeHintBps": 21.39,
+      "notes": [
+        "anchor=WHYPE",
+        "pools=4",
+        "buyDex=hyperswap",
+        "sellDex=ramses",
+        "buyTvl=911554",
+        "sellTvl=331598"
+      ]
+    },
+    {
+      "ts": 1766166388649,
+      "chainId": 999,
+      "mode": "loopA_v1_shell",
+      "pairKey": "hyperevm:0x27ec642013bcb3d80ca3706599d3cda04f6f4452-0x5555555555555555555555555555555555555555",
+      "pool1": "0x475de8127c857018e11e9b378f61b84c1df1c834",
+      "pool2": "0x65a3b88250db68f4e08e178aa6897672bf8b437d",
+      "tokenIn": "0x5555555555555555555555555555555555555555",
+      "tokenMid": "0x27eC642013bcB3D80CA3706599D3cdA04F6f4452",
+      "tokenOut": "0x5555555555555555555555555555555555555555",
+      "dex1": "hybra-finance",
+      "dex2": "ultrasolid",
+      "edgeHintBps": 20.45,
+      "notes": [
+        "anchor=WHYPE",
+        "pools=4",
+        "buyDex=hybra-finance",
+        "sellDex=ultrasolid",
+        "buyTvl=114294",
+        "sellTvl=58141"
+      ]
+    },
+    {
+      "ts": 1766166388649,
+      "chainId": 999,
+      "mode": "loopA_v1_shell",
+      "pairKey": "hyperevm:0x5555555555555555555555555555555555555555-0x9b498c3c8a0b8cd8ba1d9851d40d186f1872b44e",
+      "pool1": "0x466f0cd324dcc4ad31053a0bc2013eae7e474420",
+      "pool2": "0x54175d986b00292b669b9aefa0a466d12b8215d6",
+      "tokenIn": "0x5555555555555555555555555555555555555555",
+      "tokenMid": "0x9b498C3c8A0b8CD8BA1D9851d40D186F1872b44E",
+      "tokenOut": "0x5555555555555555555555555555555555555555",
+      "dex1": "prjx",
+      "dex2": "ramses",
+      "edgeHintBps": 3.72,
+      "notes": [
+        "anchor=WHYPE",
+        "pools=3",
+        "buyDex=prjx",
+        "sellDex=ramses",
+        "buyTvl=138389",
+        "sellTvl=10709"
+      ]
+    }
+  ],
+  "scannedAt": 1766166388650,
+  "count": 4
+}

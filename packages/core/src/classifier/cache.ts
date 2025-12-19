@@ -17,6 +17,21 @@ export function loadTraits(pool: Address): PoolTraits | undefined {
   return obj[pool.toLowerCase()];
 }
 
+/**
+ * Load all traits from cache file at once (for batch operations)
+ */
+export function loadAllTraits(): Map<string, PoolTraits> {
+  ensureFile();
+  const obj = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
+  const map = new Map<string, PoolTraits>();
+  for (const [key, value] of Object.entries(obj)) {
+    if (value && typeof value === 'object' && 'pool' in value) {
+      map.set(key.toLowerCase(), value as PoolTraits);
+    }
+  }
+  return map;
+}
+
 export function saveTraits(t: PoolTraits) {
   ensureFile();
   const obj = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));

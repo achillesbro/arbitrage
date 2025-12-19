@@ -20,6 +20,7 @@ const US_V2_FACTORY = DEX_PROFILES.ultrasolid_v2.factory.toLowerCase();
 const RAMSES_V3_FACTORY = DEX_PROFILES.ramses_v3.factory.toLowerCase();
 const RAMSES_V2_FACTORY = DEX_PROFILES.ramses_v2.factory.toLowerCase();
 const PRJX_V3_FACTORY = DEX_PROFILES.prjx_v3.factory.toLowerCase();
+const NEST_ALGEBRA_FACTORY = DEX_PROFILES.nest_algebra.factory.toLowerCase();
 
 // Hybra factory addresses
 const HYBRA_V4_FACTORY = '0x32b9dA73215255d50D84FeB51540B75acC1324c2' as Address;
@@ -72,6 +73,52 @@ export async function tryPrjxV3(publicClient: PublicClient, poolAddr: Address, p
     family: 'univ3' as const,
     traits: { variant: 'feeTiered' as const, tokens: { token0: t0, token1: t1 }, fee: Number(fee) }
   };
+}
+
+// Factory-first classification for Nest Exchange (Algebra) pools
+export async function classifyNest(publicClient: PublicClient, poolAddr: Address) {
+  const pool = poolAddr.toLowerCase();
+  
+  // Try reading token0/token1 to identify Algebra pool surface
+  try {
+    const token0 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IAlgebraPool as any,
+      functionName: 'token0',
+      args: []
+    }) as `0x${string}`;
+    const token1 = await publicClient.readContract({
+      address: poolAddr,
+      abi: IAlgebraPool as any,
+      functionName: 'token1',
+      args: []
+    }) as `0x${string}`;
+    
+    if (!token0 || !token1) return { ok: false };
+    
+    // Try factory reverse-lookup via poolDeployer (Algebra-specific)
+    // Nest uses poolDeployer pattern similar to other Algebra DEXes
+    const nestProfile = DEX_PROFILES.nest_algebra;
+    const deployer = nestProfile.meta?.algebraDeployer as string;
+    
+    if (deployer && deployer !== '0x0000000000000000000000000000000000000000') {
+      // Algebra pools are typically identified by checking if they have globalState
+      // and can be validated via the factory if it exposes pool enumeration
+      // For now, we'll rely on the generic tryAlgebra check after factory confirmation
+      const hasGlobalState = await publicClient.readContract({
+        address: poolAddr,
+        abi: IAlgebraPool as any,
+        functionName: 'globalState',
+        args: []
+      }).catch(() => null);
+      
+      if (hasGlobalState) {
+        return { ok: true, family: 'algebra' as const };
+      }
+    }
+  } catch {}
+  
+  return { ok: false };
 }
 
 // Factory-first classification for Ramses pools

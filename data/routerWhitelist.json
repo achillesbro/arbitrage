@@ -8,5 +8,20 @@
     "allowed": true,
     "contract": "0xc4ca1b55ae2e11ca602afd5488fbf6e6ae13d6f5",
     "lastUpdated": 1765635242529
+  },
+  "0x1ebdfc75ffe3ba3de61e7138a3e8706ac841af9b:0x5f46e958d073ddc0a426a65f4d8a0ee880e05bc7": {
+    "allowed": true,
+    "contract": "0x5f46e958d073ddc0a426a65f4d8a0ee880e05bc7",
+    "lastUpdated": 1766154936345
+  },
+  "0xbec2bf10b7172c8e5621569bd285e9adb1806426:0x5f46e958d073ddc0a426a65f4d8a0ee880e05bc7": {
+    "allowed": true,
+    "contract": "0x5f46e958d073ddc0a426a65f4d8a0ee880e05bc7",
+    "lastUpdated": 1766071725475
+  },
+  "0x76d91074b46ff76e04fe59a90526a40009943fd2:0x5f46e958d073ddc0a426a65f4d8a0ee880e05bc7": {
+    "allowed": true,
+    "contract": "0x5f46e958d073ddc0a426a65f4d8a0ee880e05bc7",
+    "lastUpdated": 1766154936345
   }
 }

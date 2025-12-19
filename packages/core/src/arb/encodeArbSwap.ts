@@ -339,6 +339,7 @@ export const ROUTER_TYPES: Record<string, RouterType> = {
   
   // Algebra style
   '0x4e73E421480a7E0C24fB3c11019254edE194f736': 'algebra',   // Kittenswap
+  '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9': 'algebra',   // Nest Exchange
   
   // Solidly style
   '0x0d76Fcf33C6EDeD05696549757d136788C98CC9D': 'solidly',   // Hybra Solidly

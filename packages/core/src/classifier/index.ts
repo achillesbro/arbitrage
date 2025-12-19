@@ -1,7 +1,7 @@
 import type { Address } from '../dex/types.js';
 import type { PoolTraits } from './types.js';
 import { loadTraits, saveTraits } from './cache.js';
-import { makeProbeClient, tryV3, tryV3TickSpacing, tryAlgebra, trySolidly, tryV2, classifyUltraSolidFast, classifyRamses, tryPrjxV3 } from './probes.js';
+import { makeProbeClient, tryV3, tryV3TickSpacing, tryAlgebra, trySolidly, tryV2, classifyUltraSolidFast, classifyRamses, tryPrjxV3, classifyNest } from './probes.js';
 import { codehash, matchesCodehash, POOL_CODEHASH } from './fingerprints.js';
 import { DEX_PROFILES } from '../dex/registry.js';
 
@@ -119,6 +119,26 @@ export async function classifyPool(pool: Address, opts: ClassifyOpts): Promise<P
         saveTraits(traits);
         return traits;
       }
+    }
+  }
+
+  // Nest Exchange factory-first fast-path (before generic Algebra check)
+  const nest = await classifyNest(client, pool);
+  if (nest.ok && nest.family === 'algebra') {
+    // Read full pool state for Algebra
+    const alg = await tryAlgebra(client, pool);
+    if (alg.ok) {
+      const traits: PoolTraits = {
+        pool,
+        family: 'algebra',
+        token0: alg.token0!,
+        token1: alg.token1!,
+        liquidityOK: alg.liquidityOK!,
+        src: 'onchain',
+        ts: Date.now()
+      };
+      saveTraits(traits);
+      return traits;
     }
   }
 

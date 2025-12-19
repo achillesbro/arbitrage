@@ -1,0 +1,676 @@
+{
+  "pools": [
+    {
+      "address": "0x00c8327437a58CFe1E94Eca187cB2fB01dc58A57",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079715052,
+      "lastSeenAt": 1766079715052,
+      "count": 1
+    },
+    {
+      "address": "0x0225e63510FFeC34789B2596842DB58Bb10EDbB8",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079726813,
+      "lastSeenAt": 1766079726813,
+      "count": 1
+    },
+    {
+      "address": "0x02b42889fdFf91dCf764DdE095c2C55A34319bab",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080036291,
+      "lastSeenAt": 1766080036291,
+      "count": 1
+    },
+    {
+      "address": "0x08502a683aab6d21df800825b74216e915f4f60d",
+      "reason": "scanner_classify_failed",
+      "firstSeenAt": 1766151717116,
+      "lastSeenAt": 1766151717116,
+      "count": 1
+    },
+    {
+      "address": "0x08988187F30742f95850BF6ca22416e68595e15e",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079912731,
+      "lastSeenAt": 1766079912731,
+      "count": 1
+    },
+    {
+      "address": "0x0b9284A3249d044231F0682AdCCACcA55C5F20B6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079950975,
+      "lastSeenAt": 1766079950975,
+      "count": 1
+    },
+    {
+      "address": "0x12df9913e9e08453440e3c4b1ae73819160b513e",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724482,
+      "lastSeenAt": 1766151724482,
+      "count": 1
+    },
+    {
+      "address": "0x12f020ff9Da8b835a6b8D923977d5946792D4bCF",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079911576,
+      "lastSeenAt": 1766079911576,
+      "count": 1
+    },
+    {
+      "address": "0x1B15fbbb3B44aF0Aa82D383116BB8c3654d125c8",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079961551,
+      "lastSeenAt": 1766079961551,
+      "count": 1
+    },
+    {
+      "address": "0x23A820adb5E5B5a4f103C9B755e93C29D2435013",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079903448,
+      "lastSeenAt": 1766079903448,
+      "count": 1
+    },
+    {
+      "address": "0x240e176EdA9099aBD7F173DBCd2eEA2E41Ab291E",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079899972,
+      "lastSeenAt": 1766079899972,
+      "count": 1
+    },
+    {
+      "address": "0x26e6c0d4495398a9A55B3b6B040620cDBdEaAAbD",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079949821,
+      "lastSeenAt": 1766079949821,
+      "count": 1
+    },
+    {
+      "address": "0x28973cbc1a222faefa314454985f1788b26234ec",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724761,
+      "lastSeenAt": 1766151724761,
+      "count": 1
+    },
+    {
+      "address": "0x299e9f369a2fe22c70155bd8e367e260a033e51b",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725467,
+      "lastSeenAt": 1766151725467,
+      "count": 1
+    },
+    {
+      "address": "0x2c5A0a22AbF4336C81Fa2555476ebeF5181B8329",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080032796,
+      "lastSeenAt": 1766080032796,
+      "count": 1
+    },
+    {
+      "address": "0x3037aced8b113ba151fd18AC098F25781C7155F4",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079910418,
+      "lastSeenAt": 1766079910418,
+      "count": 1
+    },
+    {
+      "address": "0x310579950a4D76C24796b0301c103Da657Ae2e6b",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079924465,
+      "lastSeenAt": 1766079924465,
+      "count": 1
+    },
+    {
+      "address": "0x31e33DFd308932d4aC8f2c1Db346917b1aAb6a94",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079925630,
+      "lastSeenAt": 1766079925630,
+      "count": 1
+    },
+    {
+      "address": "0x340F2087d2866C3Ccff3Fc22A97c3CdE5B29C0d5",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079905772,
+      "lastSeenAt": 1766079905772,
+      "count": 1
+    },
+    {
+      "address": "0x34E747c1cE60d22F304e776ed61C31Bce943b2Ce",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079904612,
+      "lastSeenAt": 1766079904612,
+      "count": 1
+    },
+    {
+      "address": "0x36de5262ade55357a15226b85e2f20622d6eb203",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725969,
+      "lastSeenAt": 1766151725969,
+      "count": 1
+    },
+    {
+      "address": "0x36e2a3247b104108e195fa07B127592519FA0297",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079930263,
+      "lastSeenAt": 1766079930263,
+      "count": 1
+    },
+    {
+      "address": "0x43A743c650aCCE1AC00344Ea0a643490Da1b730c",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079918535,
+      "lastSeenAt": 1766079918535,
+      "count": 1
+    },
+    {
+      "address": "0x4c3078122fe4f946a6dd3bff487c19661dea9314",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725741,
+      "lastSeenAt": 1766151725741,
+      "count": 1
+    },
+    {
+      "address": "0x4Ca65d6bF4aF5c1d3a0c447BB1493aFb7A92965f",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079937254,
+      "lastSeenAt": 1766079937254,
+      "count": 1
+    },
+    {
+      "address": "0x55Fc5fa0c00820492Eb59aEE34cc67A27cBB3555",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079934900,
+      "lastSeenAt": 1766079934900,
+      "count": 1
+    },
+    {
+      "address": "0x56bf5bfE61056f80b2558A1A9593FB812f1941d3",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079915061,
+      "lastSeenAt": 1766079915061,
+      "count": 1
+    },
+    {
+      "address": "0x58C6c741A254debA3401a3e9f87d0247EA2D2c4E",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079945153,
+      "lastSeenAt": 1766079945153,
+      "count": 1
+    },
+    {
+      "address": "0x5Baa159aAA5F33d99dcc81F6c1f9f88dbe5B843B",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079939736,
+      "lastSeenAt": 1766079939736,
+      "count": 1
+    },
+    {
+      "address": "0x5f95E92c338e6453111Fc55ee66D4AafccE661A7",
+      "reason": "unknown_pool_created_topic",
+      "firstSeenAt": 1766079708444,
+      "lastSeenAt": 1766138590372,
+      "count": 3
+    },
+    {
+      "address": "0x60924dFc3E9Dca233Fc51EfDa451221618Fe821D",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079729147,
+      "lastSeenAt": 1766079729147,
+      "count": 1
+    },
+    {
+      "address": "0x64092Ab0Ed2F82b302b844CD081A3DD4E4785C5A",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079718603,
+      "lastSeenAt": 1766079718603,
+      "count": 1
+    },
+    {
+      "address": "0x64664Ad56309da4f2c81940772aF2CcD859262c3",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079721004,
+      "lastSeenAt": 1766079721004,
+      "count": 1
+    },
+    {
+      "address": "0x64a248104819BCb0370Dbef40fdCb9Bd7b32663B",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080039000,
+      "lastSeenAt": 1766080039000,
+      "count": 1
+    },
+    {
+      "address": "0x650ad6f258629e43670e5Ee757c8EeB3e1d2bDd6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079719824,
+      "lastSeenAt": 1766079719824,
+      "count": 1
+    },
+    {
+      "address": "0x65850555303C1C6ba3aa03D9b7823d60e227D74c",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079920987,
+      "lastSeenAt": 1766079920987,
+      "count": 1
+    },
+    {
+      "address": "0x67DbC5f313f5bc008950AbAF084cef6a8E3f8101",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079929105,
+      "lastSeenAt": 1766079929105,
+      "count": 1
+    },
+    {
+      "address": "0x69Ce09855332014A46c4C294990bd7c657A8eeA6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079897638,
+      "lastSeenAt": 1766079897638,
+      "count": 1
+    },
+    {
+      "address": "0x6AA0b7a42D6958F2E577E24a84acAB236C6A9cDF",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079913894,
+      "lastSeenAt": 1766079913894,
+      "count": 1
+    },
+    {
+      "address": "0x6B9C994cd05B71BCEBcc686245ebB148A6334823",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079906941,
+      "lastSeenAt": 1766079906941,
+      "count": 1
+    },
+    {
+      "address": "0x72F826f9ec12EA417100D4D181d88b4D7f0bB345",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080030478,
+      "lastSeenAt": 1766080030478,
+      "count": 1
+    },
+    {
+      "address": "0x7763a7391fe36C7FFAd1A5eC2069EF014De5B409",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079731454,
+      "lastSeenAt": 1766079731454,
+      "count": 1
+    },
+    {
+      "address": "0x77c8559CA4F30b887AaCbc25D754E9ba75A43550",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079946316,
+      "lastSeenAt": 1766079946316,
+      "count": 1
+    },
+    {
+      "address": "0x7a37621a2a490214f03e6ce7199aeca9b7c565cc",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151726002,
+      "lastSeenAt": 1766151726002,
+      "count": 1
+    },
+    {
+      "address": "0x7D50006005580a9B4DfCCe3A583f81B6fc0E4b29",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079931420,
+      "lastSeenAt": 1766079931420,
+      "count": 1
+    },
+    {
+      "address": "0x7E318A8d28a0BA8CC74fB3b15253E8791f22BEdf",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079902291,
+      "lastSeenAt": 1766079902291,
+      "count": 1
+    },
+    {
+      "address": "0x7fb49675fe9b32ef36b27895c7a1257f58a17e35",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725335,
+      "lastSeenAt": 1766151725335,
+      "count": 1
+    },
+    {
+      "address": "0x817495d4b7634f8e6595360ca349e18517b90A39",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079908100,
+      "lastSeenAt": 1766079908100,
+      "count": 1
+    },
+    {
+      "address": "0x817A0f3DEC60FcF3eBdB1663eecc3D499f9094fa",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080035130,
+      "lastSeenAt": 1766080035130,
+      "count": 1
+    },
+    {
+      "address": "0x86fad994748e940662bD4A94e92564010E87F1B9",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079723320,
+      "lastSeenAt": 1766079723320,
+      "count": 1
+    },
+    {
+      "address": "0x87745A708dab4e38DD4dACC6910e48C1aaCf7baF",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079922149,
+      "lastSeenAt": 1766079922149,
+      "count": 1
+    },
+    {
+      "address": "0x92Ecd8C1C4304903B2C1FDF745746e811F074993",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079894142,
+      "lastSeenAt": 1766079894142,
+      "count": 1
+    },
+    {
+      "address": "0x93925Dfc8F398eAC9bF43069F134EB1fD78597bD",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079962753,
+      "lastSeenAt": 1766079962753,
+      "count": 1
+    },
+    {
+      "address": "0x94F0Aa8Cf2FDE09AFE684A8caFc3140BE240F8b6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079733760,
+      "lastSeenAt": 1766079733760,
+      "count": 1
+    },
+    {
+      "address": "0x955dadf7bd49c941b6c5f9c19ee845c656cff85d",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724612,
+      "lastSeenAt": 1766151724612,
+      "count": 1
+    },
+    {
+      "address": "0x959c8Efea1961b025Ab6B567488F7775458f3Cd3",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079730300,
+      "lastSeenAt": 1766079730300,
+      "count": 1
+    },
+    {
+      "address": "0x9856763954720849805CFE06c6F2C36A43e89573",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079923312,
+      "lastSeenAt": 1766079923312,
+      "count": 1
+    },
+    {
+      "address": "0x998007a512531d9081e116f85605c40d41abd4f1",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724304,
+      "lastSeenAt": 1766151724304,
+      "count": 1
+    },
+    {
+      "address": "0x9A4caAD731498B055B5Bb91d13c04D522A1F6CBD",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079898813,
+      "lastSeenAt": 1766079898813,
+      "count": 1
+    },
+    {
+      "address": "0x9aa281b23341ce69d4b1500367a43cfc42005538",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724483,
+      "lastSeenAt": 1766151724483,
+      "count": 1
+    },
+    {
+      "address": "0x9D7881dB16815325046d9FA63375108f543C8815",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079943992,
+      "lastSeenAt": 1766079943992,
+      "count": 1
+    },
+    {
+      "address": "0x9e40194f97e3cba554cf0095d5d8c415f1fbdf3f",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725500,
+      "lastSeenAt": 1766151725500,
+      "count": 1
+    },
+    {
+      "address": "0xA4A698e7b8ecc4e45b45C748ad71DF2e5a6FF9A0",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079936054,
+      "lastSeenAt": 1766079936054,
+      "count": 1
+    },
+    {
+      "address": "0xA7D752a2a9ed013dF1ddA7CbA263ef982E9DbF5f",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079926787,
+      "lastSeenAt": 1766079926787,
+      "count": 1
+    },
+    {
+      "address": "0xa83d60b1a9ca6dd1d0d2d9275c700114f2f3a8d6",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151723823,
+      "lastSeenAt": 1766151723823,
+      "count": 1
+    },
+    {
+      "address": "0xa879300B1dB2d152675EEEa60A034Fa699dC53bE",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079927946,
+      "lastSeenAt": 1766079927946,
+      "count": 1
+    },
+    {
+      "address": "0xa96073adBcc5aA676bb1980054e2f8AD679A422f",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080031641,
+      "lastSeenAt": 1766080031641,
+      "count": 1
+    },
+    {
+      "address": "0xaaa10c4cf5bbb39df6aa7c9995e1505c96e45a8b",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725215,
+      "lastSeenAt": 1766151725215,
+      "count": 1
+    },
+    {
+      "address": "0xAbF765A617F320bFC7fF0419775AC26Ed774f826",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079732607,
+      "lastSeenAt": 1766079732607,
+      "count": 1
+    },
+    {
+      "address": "0xaEE72Bee48EEBB364aa6e73ECa69D81A60A57A00",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079724487,
+      "lastSeenAt": 1766079724487,
+      "count": 1
+    },
+    {
+      "address": "0xB1c0fa0B789320044A6F623cFe5eBda9562602E3",
+      "reason": "factory_log_scan_failed",
+      "firstSeenAt": 1766079707822,
+      "lastSeenAt": 1766079708259,
+      "count": 10
+    },
+    {
+      "address": "0xB1f06129E6eD6377fADE3F278b2691540E42Bd6b",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079722162,
+      "lastSeenAt": 1766079722162,
+      "count": 1
+    },
+    {
+      "address": "0xB33d2fdE2377A13ABf69b4D4F88a56f3140E63F0",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079716213,
+      "lastSeenAt": 1766079716213,
+      "count": 1
+    },
+    {
+      "address": "0xB6bD3639d8863cE48F4AacF692f1706D17688dEF",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079932578,
+      "lastSeenAt": 1766079932578,
+      "count": 1
+    },
+    {
+      "address": "0xbB4e44CeaBB7b43389C80b6548a94b09D4536827",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079901130,
+      "lastSeenAt": 1766079901130,
+      "count": 1
+    },
+    {
+      "address": "0xbc8770cc5df3A163cEAb9b509fA8397f79DCE12e",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079942814,
+      "lastSeenAt": 1766079942814,
+      "count": 1
+    },
+    {
+      "address": "0xbe512f5881b85c48d9c17bc5bb2be047d156d696",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724391,
+      "lastSeenAt": 1766151724391,
+      "count": 1
+    },
+    {
+      "address": "0xBE88E2F278Ac6f14Df9DEf7bf4E4A6781e1bB7Ff",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079917376,
+      "lastSeenAt": 1766079917376,
+      "count": 1
+    },
+    {
+      "address": "0xc0e6B30816F4F866ED49BC029A57753De63C1AD6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079909260,
+      "lastSeenAt": 1766079909260,
+      "count": 1
+    },
+    {
+      "address": "0xc467ba8b6f88f4B660a431d4683b54745b11979a",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080029320,
+      "lastSeenAt": 1766080029320,
+      "count": 1
+    },
+    {
+      "address": "0xc8e5ee73b80bb3f6c9b5348771de8217abd412e7",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151725700,
+      "lastSeenAt": 1766151725700,
+      "count": 1
+    },
+    {
+      "address": "0xC967A6Bbd6Ee320E0F6bd5BAeD3b05942036cB90",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079895299,
+      "lastSeenAt": 1766079895299,
+      "count": 1
+    },
+    {
+      "address": "0xcd238eafadb112515910f8d09d94a90ac8c180fe",
+      "reason": "scanner_state_failed",
+      "firstSeenAt": 1766151724544,
+      "lastSeenAt": 1766151724544,
+      "count": 1
+    },
+    {
+      "address": "0xcDcc08160CF313338e9f53d1b4008720518a7a1a",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079727987,
+      "lastSeenAt": 1766079727987,
+      "count": 1
+    },
+    {
+      "address": "0xCf3c7C7eDA7ABB6F44288420fd4dE5BED17eD040",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080033971,
+      "lastSeenAt": 1766080033971,
+      "count": 1
+    },
+    {
+      "address": "0xd2226C17477Dcd547671c5bd130f0Df3F19563Ca",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079948647,
+      "lastSeenAt": 1766079948647,
+      "count": 1
+    },
+    {
+      "address": "0xd5Eae36C14fbB422F0A1B4e5Ea92C575800E4f80",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080037596,
+      "lastSeenAt": 1766080037596,
+      "count": 1
+    },
+    {
+      "address": "0xda51853060C869b571F10199675Cd4d2Fd86810a",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079933739,
+      "lastSeenAt": 1766079933739,
+      "count": 1
+    },
+    {
+      "address": "0xDA53d742a80a748930619144FAd2f9Cb7408d449",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766080028159,
+      "lastSeenAt": 1766080028159,
+      "count": 1
+    },
+    {
+      "address": "0xE373df4783C418467b598D22Fbdc972b6B18a7d6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079725653,
+      "lastSeenAt": 1766079725653,
+      "count": 1
+    },
+    {
+      "address": "0xe5D1635ae958C9057CE2cfA844fB62493479BF94",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079896479,
+      "lastSeenAt": 1766079896479,
+      "count": 1
+    },
+    {
+      "address": "0xeb71fC87Bb5fA153e8C618aC7abAfFC83Ce9A29d",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079916216,
+      "lastSeenAt": 1766079916216,
+      "count": 1
+    },
+    {
+      "address": "0xEea33d94485CE30AEEa16f95A19BD52a9d299711",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079940966,
+      "lastSeenAt": 1766079940966,
+      "count": 1
+    },
+    {
+      "address": "0xF77Bd082c627AA54591cF2f2EaA811fd1AB3b1F3",
+      "reason": "unknown_pool_created_topic",
+      "firstSeenAt": 1766079708580,
+      "lastSeenAt": 1766138590484,
+      "count": 3
+    },
+    {
+      "address": "0xFa2d7F7908C46Fb6375F9f7fc9163EaC8C9E06b6",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079717387,
+      "lastSeenAt": 1766079717387,
+      "count": 1
+    },
+    {
+      "address": "0xfdB396BF07bF6D6Bfa498dDC9baaBFE6159b076f",
+      "reason": "pool_token_read_failed",
+      "firstSeenAt": 1766079947489,
+      "lastSeenAt": 1766079947489,
+      "count": 1
+    }
+  ]
+}

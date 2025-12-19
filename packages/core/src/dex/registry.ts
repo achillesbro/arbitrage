@@ -54,6 +54,23 @@ export const ROUTER_PROFILES: RouterProfile[] = [
     }
   },
   {
+    key: 'nest_algebra',
+    name: 'Nest Exchange (Algebra)',
+    family: 'algebra',
+    router: '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9',
+    factory: '0xF77Bd082c627AA54591cF2f2EaA811fd1AB3b1F3',
+    quoterV2: '0xBea20609A4772311c5b81F814Cd4f9ECaEF5DFAd',
+    quoterV1: '0x89C3aB4F5342498e9EdAC5C43C07e9Bd9AE4DB78',
+    pathEncoding: 'algebra',
+    meta: {
+      quoterPreferred: '0xBea20609A4772311c5b81F814Cd4f9ECaEF5DFAd',
+      quoterLegacy: '0x89C3aB4F5342498e9EdAC5C43C07e9Bd9AE4DB78',
+      spender: '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9',
+      algebraDeployer: '0x3842CE04380B8655A3A47Ed87eA0D311ADCa161F',
+      chainId: 999
+    }
+  },
+  {
     key: 'hyperswap_v2',
     name: 'HyperSwap V2',
     family: 'univ2',
@@ -292,6 +309,21 @@ export const DEX_PROFILES = {
       variant: 'feeTiered',
       quoterPreferred: 'v2',
       execEnabled: true
+    }
+  },
+  nest_algebra: {
+    family: 'algebra' as const,
+    chainId: 999,
+    label: 'Nest Exchange (Algebra)',
+    factory: '0xF77Bd082c627AA54591cF2f2EaA811fd1AB3b1F3',
+    router: '0xaA26B8e5Cadd04430c32787eCC3AA325e99681e9',
+    quoterV2: '0xBea20609A4772311c5b81F814Cd4f9ECaEF5DFAd',
+    quoter: '0x89C3aB4F5342498e9EdAC5C43C07e9Bd9AE4DB78',
+    meta: {
+      quoterPreferred: '0xBea20609A4772311c5b81F814Cd4f9ECaEF5DFAd',
+      quoterLegacy: '0x89C3aB4F5342498e9EdAC5C43C07e9Bd9AE4DB78',
+      algebraDeployer: '0x3842CE04380B8655A3A47Ed87eA0D311ADCa161F',
+      chainId: 999
     }
   },
 };
