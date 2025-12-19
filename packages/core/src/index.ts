@@ -71,4 +71,8 @@ export { buildSwapCallFromProfile } from "./arb/buildSwapCall.js";
 export type { BuildSwapCallParams, BuildSwapCallResult } from "./arb/buildSwapCall.js";
 export { loadQuarantine, isQuarantined, markQuarantined, resetQuarantine } from "./cache/quarantine.js";
 export type { QuarantineEntry } from "./cache/quarantine.js";
+export type { ArbCandidateV1Shell } from "./types/arbCandidateV1.js";
+export { ArbCandidateV1ShellSchema } from "./types/arbCandidateV1.js";
+export { loadAllTraits } from "./classifier/cache.js";
+export { WHYPE, CHAIN_ID_HYPEREVM } from "./evm/addresses.js";
 
