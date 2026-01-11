@@ -27,6 +27,7 @@ arbitrage/
 │   │   ├── classify-canary.ts    # EVM single-swap testing
 │   │   ├── arb-execute.ts        # Atomic 2-leg arbitrage execution
 │   │   ├── arb-contract.ts       # Contract management (fund, withdraw, approve)
+│   │   ├── kntq-arb-runner.ts    # KNTQ real-time arbitrage detection & execution
 │   │   ├── core-acquire-canary.ts # Core multi-hop acquisition testing
 │   │   └── bridge-canary.ts      # Core↔EVM bridge testing
 │   └── daemon/            # Background daemon for hot WS connections
@@ -100,6 +101,26 @@ DEX_KEY=hybra_cl_v4 \
 EXECUTE=true \
 npx tsx apps/cli/src/classify-canary.ts
 ```
+
+### KNTQ Arbitrage Detection & Execution
+
+Real-time arbitrage detection and execution system for KNTQ token across 8 pools:
+
+```bash
+# Dry-run mode (default - no execution, safe for testing)
+pnpm run kntq:arb
+
+# Real execution (requires PRIVATE_KEY env var)
+pnpm run kntq:arb --apply
+```
+
+**Features:**
+- Real-time pool state monitoring via WebSocket/HTTP
+- Multi-size screening (1, 10, 100 KNTQ by default)
+- Two-stage detection: local screening → on-chain confirmation → execution
+- Automatic execution via `SimpleArbitrage` contract
+
+See `KNTQ_ARBITRAGE_GUIDE.md` for detailed documentation.
 
 ### HyperCore Spot Trading Testing
 
@@ -651,4 +672,4 @@ Future enhancements:
 - Cross-chain arbitrage (Core ↔ EVM)
 - Codehash fingerprint population for faster classification
 - Flash loan integration for capital-efficient arbitrage
-- Arbitrage scanner/detector layer
+- Additional token-specific arbitrage systems (similar to KNTQ)

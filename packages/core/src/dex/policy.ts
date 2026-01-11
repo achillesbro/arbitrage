@@ -20,6 +20,9 @@ export const ENABLE_V4_SPOT_FALLBACK = true;
 // Haircut in ppm (deducted from spot to be conservative)
 export const ALGEBRA_FEE_HAIRCUT_PPM = 8000; // 0.8%
 
+// Fallback fee for Algebra pools when fee cannot be read from pool (in ppm)
+export const ALGEBRA_FEE_FALLBACK_PPM = 3000; // 0.3% = 30 bps
+
 // Cache TTL for pool state (ms)
 export const ALGEBRA_STATE_TTL_MS = 2_000; // 2s
 

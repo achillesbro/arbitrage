@@ -8,6 +8,7 @@ export * from "./poolChecks.js";
 // Dex module exports (new system) - using explicit exports to avoid naming conflicts
 export type {
   DexFamily,
+  Address,
   Address as DexAddress,
   V3RouterVariant,
   V3QuoterOrder,
@@ -40,6 +41,16 @@ export { isContractApprovalCached, isContractApprovedForAllRouters, cacheContrac
 export { getTokenMetadata, setTokenMetadata, hasTokenMetadata, getTokensMetadata, setTokensMetadata } from "./evm/tokenMetadataCache.js";
 export { isRouterWhitelistedCached, areRoutersWhitelistedCached, cacheRouterWhitelist, cacheRoutersWhitelist, clearRouterWhitelistCache } from "./evm/routerWhitelistCache.js";
 export type { WsConfirmOptions, WsConfirmResult } from "./evm/wsConfirm.js";
+export { BlockClock } from "./evm/blockClock.js";
+export type { BlockClockMode, BlockTick, BlockClockOptions, BlockClockState } from "./evm/blockClock.js";
+export { WsRpcClient } from "./evm/wsRpcClient.js";
+export { PoolStateStore } from "./evm/poolStateStore.js";
+export type { PoolId, PoolFamily, PoolStateKind, PoolConfig, PoolState, PoolStateStoreOptions, PoolStateStoreState, PoolMetrics } from "./evm/poolStateStore.js";
+export { ArbDetector } from "./arb/arbDetector.js";
+export type { PoolRef, PoolSnapshot, Candidate, ConfirmedCandidate, ArbDetectorOptions, ArbDetectorState, KntqPoolInput, QuoteOk, QuoteErr, QuoteRes, QuoteFailSample, BestCandidateDetail } from "./arb/arbDetector.js";
+export { WhypeDetector } from "./arb/whypeDetector.js";
+export type { WhypeDetectorConfig, WhypePoolInput, WhypeDetectorState, BestCandidate as WhypeBestCandidate, ConfirmedCandidate as WhypeConfirmedCandidate } from "./arb/whypeDetector.js";
+export { quoteV3SpotExactIn, quoteAlgebraSpotExactIn, quoteV2SpotExactIn } from "./arb/localQuote.js";
 // Approval cache
 export { 
   isApprovalCached, 

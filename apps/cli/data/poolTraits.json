@@ -118,5 +118,164 @@
     "liquidityOK": true,
     "src": "onchain",
     "ts": 1765793296528
+  },
+  "0xd727866efc12da4b80ab3c3f9aef90eb80026364": {
+    "pool": "0xd727866efc12da4b80ab3c3f9aef90eb80026364",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x5748ae796AE46A4F1348a1693de4b50560485562",
+    "fee": 100,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142533430
+  },
+  "0xdfa3bd13024111b84b2d8a3ead6b0f4a18192afb": {
+    "pool": "0xdfa3bd13024111b84b2d8a3ead6b0f4a18192afb",
+    "family": "algebra",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x5748ae796AE46A4F1348a1693de4b50560485562",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142535498
+  },
+  "0x7db294f26c753ce4fa54a1577aef7f837ea91fdc": {
+    "pool": "0x7db294f26c753ce4fa54a1577aef7f837ea91fdc",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x5748ae796AE46A4F1348a1693de4b50560485562",
+    "fee": 100,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142536425
+  },
+  "0xfbae5c7c1edaee089e2c3867f6dfb9cecff0f0a3": {
+    "pool": "0xfbae5c7c1edaee089e2c3867f6dfb9cecff0f0a3",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xab11329560Fa9C9c860Bb21A9342215a1265BBB0",
+    "fee": 3000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142537293
+  },
+  "0x78cc152a531dbde2f3fe7001ad659fa120fa893b": {
+    "pool": "0x78cc152a531dbde2f3fe7001ad659fa120fa893b",
+    "family": "univ3",
+    "token0": "0x27eC642013bcB3D80CA3706599D3cdA04F6f4452",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "fee": 3000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142538402
+  },
+  "0x705d5dda03d170384eb43eb1aa692a6fc548306f": {
+    "pool": "0x705d5dda03d170384eb43eb1aa692a6fc548306f",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xfD739d4e423301CE9385c1fb8850539D657C296D",
+    "fee": 10,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142539229
+  },
+  "0xbe352daf66af94ccf2012a154a67daef95facb91": {
+    "pool": "0xbe352daf66af94ccf2012a154a67daef95facb91",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xfD739d4e423301CE9385c1fb8850539D657C296D",
+    "fee": 100,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142540069
+  },
+  "0x5a177cf0effb7e0e7115d792e587c1a5a9cbc9d4": {
+    "pool": "0x5a177cf0effb7e0e7115d792e587c1a5a9cbc9d4",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    "fee": 1000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142540866
+  },
+  "0x0d6ecb912b6ee160e95bc198b618acc1bcb92525": {
+    "pool": "0x0d6ecb912b6ee160e95bc198b618acc1bcb92525",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x9FDBdA0A5e284c32744D2f17Ee5c74B284993463",
+    "fee": 3000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142541707
+  },
+  "0xc477f349f2912e034eac45bc41ec1f643580db2e": {
+    "pool": "0xc477f349f2912e034eac45bc41ec1f643580db2e",
+    "family": "univ3",
+    "token0": "0x068f321Fa8Fb9f0D135f290Ef6a3e2813e1c8A29",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "fee": 3000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142542556
+  },
+  "0x475de8127c857018e11e9b378f61b84c1df1c834": {
+    "pool": "0x475de8127c857018e11e9b378f61b84c1df1c834",
+    "family": "univ3",
+    "token0": "0x27eC642013bcB3D80CA3706599D3cdA04F6f4452",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "fee": 2500,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142543455
+  },
+  "0xaf80230eb13222db743c21762f65a046bb5f5437": {
+    "pool": "0xaf80230eb13222db743c21762f65a046bb5f5437",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xBe6727B535545C67d5cAa73dEa54865B92CF7907",
+    "fee": 3000,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142544330
+  },
+  "0x45fbf9786cdbde9e940620f4af0eb42b76848d17": {
+    "pool": "0x45fbf9786cdbde9e940620f4af0eb42b76848d17",
+    "family": "algebra",
+    "token0": "0x111111a1a0667d36bD57c0A9f569b98057111111",
+    "token1": "0x5555555555555555555555555555555555555555",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142546249
+  },
+  "0xb7e650f67425e6f0dc14aee1d11e5a365ddd94b0": {
+    "pool": "0xb7e650f67425e6f0dc14aee1d11e5a365ddd94b0",
+    "family": "univ3",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0x5748ae796AE46A4F1348a1693de4b50560485562",
+    "fee": 200,
+    "variant": "feeTiered",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142547104
+  },
+  "0xbe512f5881b85c48d9c17bc5bb2be047d156d696": {
+    "pool": "0xbe512f5881b85c48d9c17bc5bb2be047d156d696",
+    "family": "algebra",
+    "token0": "0x5555555555555555555555555555555555555555",
+    "token1": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    "liquidityOK": true,
+    "src": "onchain",
+    "ts": 1768142549322
   }
 }

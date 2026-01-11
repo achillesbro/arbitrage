@@ -67,16 +67,19 @@ async function testStateReading(pool: Address, traits: PoolTraits): Promise<void
           address: pool,
           abi: IUniswapV2Pair as any,
           functionName: 'token0',
+          args: [],
         }),
         publicClient.readContract({
           address: pool,
           abi: IUniswapV2Pair as any,
           functionName: 'token1',
+          args: [],
         }),
         publicClient.readContract({
           address: pool,
           abi: IUniswapV2Pair as any,
           functionName: 'getReserves',
+          args: [],
         }),
       ]);
       
@@ -94,16 +97,19 @@ async function testStateReading(pool: Address, traits: PoolTraits): Promise<void
           address: pool,
           abi: IUniswapV3Pool as any,
           functionName: 'token0',
+          args: [],
         }),
         publicClient.readContract({
           address: pool,
           abi: IUniswapV3Pool as any,
           functionName: 'token1',
+          args: [],
         }),
         publicClient.readContract({
           address: pool,
           abi: IUniswapV3Pool as any,
           functionName: 'slot0',
+          args: [],
         }),
       ]);
       
@@ -120,16 +126,19 @@ async function testStateReading(pool: Address, traits: PoolTraits): Promise<void
           address: pool,
           abi: IAlgebraPool as any,
           functionName: 'token0',
+          args: [],
         }),
         publicClient.readContract({
           address: pool,
           abi: IAlgebraPool as any,
           functionName: 'token1',
+          args: [],
         }),
         publicClient.readContract({
           address: pool,
           abi: IAlgebraPool as any,
           functionName: 'globalState',
+          args: [],
         }),
       ]);
       

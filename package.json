@@ -5,6 +5,9 @@
     "build": "pnpm -r build",
     "dev": "pnpm -r dev",
     "canary": "pnpm --filter @amm-arb-bot/cli run canary",
+    "kntq:arb": "pnpm --filter @amm-arb-bot/cli run kntq:arb",
+    "discover:whype": "pnpm --filter @amm-arb-bot/cli run discover:whype",
+    "arb:whype": "pnpm --filter @amm-arb-bot/cli run arb:whype",
     "daemon": "pnpm --filter @arb/daemon run start",
     "daemon:dev": "LOG_LEVEL=debug pnpm --filter @arb/daemon run start",
     "daemon:health": "node apps/daemon/health.cjs"

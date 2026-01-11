@@ -6,10 +6,16 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "canary": "tsx src/canary-v3.ts",
+    "blockclock:canary": "tsx src/blockclock-canary.ts",
+    "poolstate:canary": "tsx src/poolstate-canary.ts",
+    "ws:addrtest": "tsx src/ws-address-only-canary.ts",
+    "kntq:arb": "tsx src/kntq-arb-runner.ts",
     "core:acquire:buy": "tsx src/core-acquire-canary.ts --mode=buy --target=HYPE --usd=25 --stables=USDH,USDC,USDT0,USDe",
     "core:acquire:sell": "tsx src/core-acquire-canary.ts --mode=sell --target=HYPE --base=0.35 --stables=USDH,USDC,USDT0,USDe",
     "bridge:hype:core2evm": "tsx src/bridge-canary.ts --dir=core2evm --sym=HYPE --amt=0.1",
-    "bridge:khype:evm2core": "tsx src/bridge-canary.ts --dir=evm2core --sym=KHYPE --amt=0.4"
+    "bridge:khype:evm2core": "tsx src/bridge-canary.ts --dir=evm2core --sym=KHYPE --amt=0.4",
+    "discover:whype": "tsx src/discover-whype-pools.ts",
+    "arb:whype": "tsx src/run-whype-arb.ts"
   },
   "dependencies": {
     "@amm-arb-bot/core": "workspace:*",
